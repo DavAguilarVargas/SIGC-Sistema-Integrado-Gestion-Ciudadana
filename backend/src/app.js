@@ -2,9 +2,11 @@
 import express from "express";
 import cors from "cors";
 import { pool } from "./config/database.js";
+import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.routes.js";
 
 const app = express();
 
+// Configuración de middleware.
 app.use(
   cors({
     origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173",
@@ -22,13 +24,12 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Comprobar la conexion real con PostgreSQL.
+// Comprobar la conexión real con PostgreSQL.
 app.get("/api/health/db", async (req, res) => {
   try {
     const resultado = await pool.query(`
       SELECT
         current_database() AS database,
-        current_user AS db_user,
         CURRENT_TIMESTAMP AS server_time
     `);
 
@@ -36,7 +37,6 @@ app.get("/api/health/db", async (req, res) => {
       success: true,
       message: "Conexion con PostgreSQL establecida correctamente",
       database: resultado.rows[0].database,
-      user: resultado.rows[0].db_user,
       serverTime: resultado.rows[0].server_time,
     });
 
@@ -49,6 +49,9 @@ app.get("/api/health/db", async (req, res) => {
     });
   }
 });
+
+// Rutas del catálogo de trámites.
+app.use("/api/catalogo", catalogoRoutes);
 
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
