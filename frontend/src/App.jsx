@@ -2,30 +2,38 @@
 import { api } from "./api/http";
 
 function App() {
-  const [respuesta, setRespuesta] = useState(null);
-  const [error, setError] = useState(null);
-  const [cargando, setCargando] = useState(true);
+  const [respuestaApi, setRespuestaApi] = useState(null);
+  const [respuestaDb, setRespuestaDb] = useState(null);
+
+  const [errorApi, setErrorApi] = useState(null);
+  const [errorDb, setErrorDb] = useState(null);
 
   useEffect(() => {
     let activo = true;
 
+    // Comprobar el funcionamiento de Express.
     api.get("/health")
       .then(({ data }) => {
-  console.log("Respuesta recibida desde la API:", data);
         if (activo) {
-          setRespuesta(data);
+          setRespuestaApi(data);
         }
       })
       .catch((err) => {
         if (activo) {
-          setError(
-            err.response?.data?.message || err.message
-          );
+          setErrorApi(err.response?.data?.message || err.message);
+        }
+      });
+
+    // Comprobar la conexión de Express con PostgreSQL.
+    api.get("/health/db")
+      .then(({ data }) => {
+        if (activo) {
+          setRespuestaDb(data);
         }
       })
-      .finally(() => {
+      .catch((err) => {
         if (activo) {
-          setCargando(false);
+          setErrorDb(err.response?.data?.message || err.message);
         }
       });
 
@@ -54,30 +62,55 @@ function App() {
         <h1>SIGC</h1>
         <p>Sistema Integrado de Gestión Ciudadana</p>
 
-        <h2>Conexión con el servidor</h2>
+        <h2>Estado de los servicios</h2>
 
-        {cargando && <p>Comprobando conexión...</p>}
+        <div>
+          <h3>Servidor API (Express)</h3>
 
-        {respuesta && (
-          <div>
-            <p>Estado: Conectado</p>
-            <p>{respuesta.message}</p>
-            <small>
-              Respuesta recibida: {new Date(respuesta.timestamp).toLocaleString()}
-            </small>
-          </div>
-        )}
+          {respuestaApi && (
+            <>
+              <p>Estado: Conectado</p>
+              <p>{respuestaApi.message}</p>
+            </>
+          )}
 
-        {error && (
-          <div>
-            <p>No se pudo conectar con el servidor.</p>
-            <p>{error}</p>
-          </div>
-        )}
+          {errorApi && (
+            <p>Error de API: {errorApi}</p>
+          )}
+
+          {!respuestaApi && !errorApi && (
+            <p>Comprobando servidor...</p>
+          )}
+        </div>
+
+        <hr />
+
+        <div>
+          <h3>Base de datos (PostgreSQL)</h3>
+
+          {respuestaDb && (
+            <>
+              <p>Estado: Conectado</p>
+              <p>{respuestaDb.message}</p>
+              <p>Base de datos: {respuestaDb.database}</p>
+              <small>
+                Última comprobación:{" "}
+                {new Date(respuestaDb.serverTime).toLocaleString()}
+              </small>
+            </>
+          )}
+
+          {errorDb && (
+            <p>Error de base de datos: {errorDb}</p>
+          )}
+
+          {!respuestaDb && !errorDb && (
+            <p>Comprobando conexión...</p>
+          )}
+        </div>
       </section>
     </main>
   );
 }
 
 export default App;
-
