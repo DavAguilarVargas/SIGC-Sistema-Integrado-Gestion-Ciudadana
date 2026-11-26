@@ -1,0 +1,18 @@
+# Normalizar archivos de texto para evitar diffs completos por CRLF/LF.
+* text=auto eol=lf
+
+# Archivos propios de Windows.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Archivos binarios y documentos de referencia.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.crt text eol=lf
