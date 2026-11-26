@@ -105,13 +105,13 @@ function formatearPlazo(dias) {
     return "Plazo no publicado";
   }
 
-  return `${dias} ${Number(dias) === 1 ? "dÃ­a" : "dÃ­as"}`;
+  return `${dias} ${Number(dias) === 1 ? "día" : "días"}`;
 }
 
 function nombreMecanismo(nombre) {
   const nombres = {
     CREDENCIALES_SIGC: "Credenciales del SIGC",
-    CIUDADANIA_DIGITAL: "CiudadanÃ­a Digital",
+    CIUDADANIA_DIGITAL: "Ciudadanía Digital",
   };
 
   return nombres[nombre] || nombre;
@@ -168,7 +168,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
     return () => controller.abort();
   }, [recarga]);
 
-  // Consultar trÃ¡mites y aplicar los filtros seleccionados.
+  // Consultar trámites y aplicar los filtros seleccionados.
   useEffect(() => {
     const controller = new AbortController();
 
@@ -197,7 +197,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
         if (!controller.signal.aborted) {
           setTramitesError(
             error.response?.data?.message ||
-              "No fue posible consultar el catÃ¡logo. Intenta nuevamente."
+              "No fue posible consultar el catálogo. Intenta nuevamente."
           );
         }
       } finally {
@@ -213,7 +213,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
     };
   }, [busqueda, idInstitucion, recarga]);
 
-  // Consultar el detalle completo del trÃ¡mite seleccionado.
+  // Consultar el detalle completo del trámite seleccionado.
   useEffect(() => {
     if (!tramiteSeleccionado?.id_tramite) return;
 
@@ -230,7 +230,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
         );
 
         if (!data.data) {
-          throw new Error("No se encontrÃ³ informaciÃ³n para este trÃ¡mite.");
+          throw new Error("No se encontró información para este trámite.");
         }
 
         setTramiteSeleccionado(data.data);
@@ -289,10 +289,10 @@ function CatalogoPage({ onInstitutionalAccess }) {
     <div className="app-shell">
       <div className="top-strip">
         <div className="container top-strip__inner">
-          <span>SERVICIOS PÃšBLICOS Â· INFORMACIÃ“N CIUDADANA</span>
+          <span>SERVICIOS PÚBLICOS · INFORMACIÓN CIUDADANA</span>
           <span className="top-strip__right">
             <span className="status-dot" />
-            Portal de consulta pÃºblica
+            Portal de consulta pública
           </span>
         </div>
       </div>
@@ -303,19 +303,19 @@ function CatalogoPage({ onInstitutionalAccess }) {
             <span className="brand-mark">S</span>
             <span className="brand-copy">
               <strong>SIGC</strong>
-              <small>Sistema Integrado de GestiÃ³n Ciudadana</small>
+              <small>Sistema Integrado de Gestión Ciudadana</small>
             </span>
           </a>
 
-          <nav className="main-nav" aria-label="NavegaciÃ³n principal">
+          <nav className="main-nav" aria-label="Navegación principal">
             <a className="main-nav__link main-nav__link--active" href="#catalogo">
-              TrÃ¡mites
+              Trámites
             </a>
             <a className="main-nav__link" href="#orientacion">
-              CÃ³mo funciona
+              Cómo funciona
             </a>
             <a className="main-nav__link" href="#informacion">
-              InformaciÃ³n
+              Información
             </a>
           </nav>
 
@@ -343,19 +343,19 @@ function CatalogoPage({ onInstitutionalAccess }) {
               </div>
 
               <h1>
-                Tus gestiones pÃºblicas,
+                Tus gestiones públicas,
                 <br />
-                <span>mÃ¡s claras y accesibles.</span>
+                <span>más claras y accesibles.</span>
               </h1>
 
               <p className="hero__description">
-                Encuentra informaciÃ³n sobre trÃ¡mites de instituciones
-                pÃºblicas, consulta sus requisitos y conoce las condiciones
-                publicadas para cada gestiÃ³n.
+                Encuentra información sobre trámites de instituciones
+                públicas, consulta sus requisitos y conoce las condiciones
+                publicadas para cada gestión.
               </p>
 
               <a className="hero__link" href="#catalogo">
-                Explorar trÃ¡mites
+                Explorar trámites
                 <Icon name="arrow" size={17} />
               </a>
             </div>
@@ -369,7 +369,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
               </div>
               <div className="hero-art__label hero-art__label--top">
                 <Icon name="file" size={17} />
-                <span>InformaciÃ³n organizada</span>
+                <span>Información organizada</span>
               </div>
               <div className="hero-art__label hero-art__label--bottom">
                 <Icon name="shield" size={17} />
@@ -391,9 +391,9 @@ function CatalogoPage({ onInstitutionalAccess }) {
                   <span className="eyebrow__line" />
                   DIRECTORIO DE SERVICIOS
                 </div>
-                <h2>Encuentra tu trÃ¡mite</h2>
+                <h2>Encuentra tu trámite</h2>
                 <p>
-                  Busca por nombre o selecciona una instituciÃ³n para explorar
+                  Busca por nombre o selecciona una institución para explorar
                   sus servicios.
                 </p>
               </div>
@@ -404,7 +404,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 </span>
                 <span>
                   <strong>Consulta informativa</strong>
-                  <small>InformaciÃ³n sujeta a validaciÃ³n institucional</small>
+                  <small>Información sujeta a validación institucional</small>
                 </span>
               </div>
             </div>
@@ -414,7 +414,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
               onSubmit={(event) => event.preventDefault()}
             >
               <label className="search-field">
-                <span className="field-label">Nombre del trÃ¡mite</span>
+                <span className="field-label">Nombre del trámite</span>
                 <span className="search-field__control">
                   <Icon name="search" size={20} />
                   <input
@@ -423,7 +423,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                     onChange={(event) => setBusqueda(event.target.value)}
                     placeholder="Ej. licencia de funcionamiento"
                     maxLength={100}
-                    aria-label="Buscar trÃ¡mite por nombre"
+                    aria-label="Buscar trámite por nombre"
                   />
                 </span>
               </label>
@@ -431,14 +431,14 @@ function CatalogoPage({ onInstitutionalAccess }) {
               <span className="search-panel__divider" />
 
               <label className="institution-field">
-                <span className="field-label">InstituciÃ³n</span>
+                <span className="field-label">Institución</span>
                 <span className="institution-field__control">
                   <Icon name="building" size={19} />
                   <select
                     value={idInstitucion}
                     onChange={(event) => setIdInstitucion(event.target.value)}
                     disabled={institucionesLoading || instituciones.length === 0}
-                    aria-label="Filtrar por instituciÃ³n"
+                    aria-label="Filtrar por institución"
                   >
                     <option value="">Todas las instituciones</option>
                     {instituciones.map((institucion) => (
@@ -456,7 +456,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
               <button
                 className="search-button"
                 type="submit"
-                aria-label="Aplicar bÃºsqueda"
+                aria-label="Aplicar búsqueda"
               >
                 <Icon name="search" size={19} />
                 <span>Buscar</span>
@@ -465,7 +465,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
 
             <div className="results-toolbar">
               <div className="results-toolbar__left">
-                <span className="results-title">TrÃ¡mites publicados</span>
+                <span className="results-title">Trámites publicados</span>
                 {!tramitesLoading && !tramitesError && (
                   <span className="result-count">{tramites.length}</span>
                 )}
@@ -474,7 +474,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
               <div className="results-toolbar__right">
                 <span className="results-source">
                   <span className="status-dot status-dot--soft" />
-                  CatÃ¡logo institucional SIGC
+                  Catálogo institucional SIGC
                 </span>
 
                 {hayFiltros && (
@@ -502,8 +502,8 @@ function CatalogoPage({ onInstitutionalAccess }) {
             {tramitesLoading && tramites.length === 0 && !tramitesError && (
               <div className="loading-state" role="status">
                 <span className="loading-spinner" />
-                <strong>Consultando el catÃ¡logo</strong>
-                <span>Estamos obteniendo la informaciÃ³n disponible.</span>
+                <strong>Consultando el catálogo</strong>
+                <span>Estamos obteniendo la información disponible.</span>
               </div>
             )}
 
@@ -513,7 +513,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                   <Icon name="info" size={26} />
                 </div>
                 <span className="empty-state__eyebrow">SERVICIO NO DISPONIBLE</span>
-                <h3>No pudimos consultar el catÃ¡logo</h3>
+                <h3>No pudimos consultar el catálogo</h3>
                 <p>{tramitesError}</p>
                 <button className="secondary-button" onClick={reintentar} type="button">
                   <Icon name="refresh" size={17} />
@@ -535,19 +535,19 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 </div>
 
                 <span className="empty-state__eyebrow">
-                  {hayFiltros ? "SIN COINCIDENCIAS" : "CATÃLOGO INICIAL"}
+                  {hayFiltros ? "SIN COINCIDENCIAS" : "CATÁLOGO INICIAL"}
                 </span>
 
                 <h3>
                   {hayFiltros
-                    ? "No encontramos trÃ¡mites con esos criterios"
-                    : "El catÃ¡logo se estÃ¡ preparando"}
+                    ? "No encontramos trámites con esos criterios"
+                    : "El catálogo se está preparando"}
                 </h3>
 
                 <p>
                   {hayFiltros
-                    ? "Prueba con otro nombre o selecciona todas las instituciones para ampliar tu bÃºsqueda."
-                    : "La conexiÃ³n con la plataforma estÃ¡ disponible, pero aÃºn no hay trÃ¡mites publicados para consulta. La informaciÃ³n se incorporarÃ¡ conforme sea validada por las instituciones responsables."}
+                    ? "Prueba con otro nombre o selecciona todas las instituciones para ampliar tu búsqueda."
+                    : "La conexión con la plataforma está disponible, pero aún no hay trámites publicados para consulta. La información se incorporará conforme sea validada por las instituciones responsables."}
                 </p>
 
                 {hayFiltros && (
@@ -556,7 +556,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                     type="button"
                     onClick={limpiarFiltros}
                   >
-                    Limpiar bÃºsqueda
+                    Limpiar búsqueda
                     <Icon name="arrow" size={16} />
                   </button>
                 )}
@@ -573,23 +573,23 @@ function CatalogoPage({ onInstitutionalAccess }) {
                       <div className="tramite-card__top">
                         <span className="tramite-card__category">
                           <Icon name="file" size={15} />
-                          TRÃMITE
+                          TRÁMITE
                         </span>
                         {esDemo && (
-                          <span className="demo-badge">DEMOSTRACIÃ“N</span>
+                          <span className="demo-badge">DEMOSTRACIÓN</span>
                         )}
                       </div>
 
                       <span className="tramite-card__institution">
                         <Icon name="building" size={15} />
-                        {tramite.institucion || "InstituciÃ³n pÃºblica"}
+                        {tramite.institucion || "Institución pública"}
                       </span>
 
                       <h3>{tramite.nombre}</h3>
 
                       <p className="tramite-card__description">
                         {tramite.descripcion ||
-                          "Consulta la informaciÃ³n disponible de este trÃ¡mite."}
+                          "Consulta la información disponible de este trámite."}
                       </p>
 
                       <div className="tramite-card__metadata">
@@ -608,7 +608,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                         type="button"
                         onClick={() => abrirDetalle(tramite)}
                       >
-                        Consultar informaciÃ³n
+                        Consultar información
                         <Icon name="arrow" size={17} />
                       </button>
                     </article>
@@ -624,11 +624,11 @@ function CatalogoPage({ onInstitutionalAccess }) {
             <div className="orientation-heading">
               <div className="eyebrow eyebrow--dark">
                 <span className="eyebrow__line" />
-                ORIENTACIÃ“N CIUDADANA
+                ORIENTACIÓN CIUDADANA
               </div>
-              <h2>InformaciÃ³n para tomar mejores decisiones</h2>
+              <h2>Información para tomar mejores decisiones</h2>
               <p>
-                Consulta los datos publicados antes de iniciar una gestiÃ³n.
+                Consulta los datos publicados antes de iniciar una gestión.
               </p>
             </div>
 
@@ -640,8 +640,8 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 </span>
                 <h3>Encuentra</h3>
                 <p>
-                  Identifica el trÃ¡mite y la instituciÃ³n responsable de su
-                  atenciÃ³n.
+                  Identifica el trámite y la institución responsable de su
+                  atención.
                 </p>
               </article>
 
@@ -650,10 +650,10 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 <span className="orientation-item__icon">
                   <Icon name="file" size={23} />
                 </span>
-                <h3>InfÃ³rmate</h3>
+                <h3>Infórmate</h3>
                 <p>
                   Revisa los requisitos y las condiciones registradas para
-                  cada gestiÃ³n.
+                  cada gestión.
                 </p>
               </article>
 
@@ -664,8 +664,8 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 </span>
                 <h3>Verifica</h3>
                 <p>
-                  Consulta los mecanismos de autenticaciÃ³n y canales de
-                  atenciÃ³n publicados.
+                  Consulta los mecanismos de autenticación y canales de
+                  atención publicados.
                 </p>
               </article>
             </div>
@@ -678,11 +678,11 @@ function CatalogoPage({ onInstitutionalAccess }) {
               <Icon name="info" size={22} />
             </span>
             <div>
-              <strong>InformaciÃ³n clara, con responsabilidad institucional.</strong>
+              <strong>Información clara, con responsabilidad institucional.</strong>
               <p>
-                El contenido de cada trÃ¡mite debe ser proporcionado y validado
-                por la instituciÃ³n pÃºblica competente. Ante cualquier duda,
-                prevalece la informaciÃ³n oficial de dicha instituciÃ³n.
+                El contenido de cada trámite debe ser proporcionado y validado
+                por la institución pública competente. Ante cualquier duda,
+                prevalece la información oficial de dicha institución.
               </p>
             </div>
           </div>
@@ -695,16 +695,16 @@ function CatalogoPage({ onInstitutionalAccess }) {
             <span className="brand-mark brand-mark--footer">S</span>
             <span className="brand-copy">
               <strong>SIGC</strong>
-              <small>Sistema Integrado de GestiÃ³n Ciudadana</small>
+              <small>Sistema Integrado de Gestión Ciudadana</small>
             </span>
           </div>
 
           <p>
-            Plataforma de consulta y acceso a servicios pÃºblicos.
+            Plataforma de consulta y acceso a servicios públicos.
           </p>
 
           <span className="site-footer__copyright">
-            Prototipo acadÃ©mico Â· VersiÃ³n de desarrollo
+            Prototipo académico · Versión de desarrollo
           </span>
         </div>
       </footer>
@@ -727,7 +727,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
           >
             <div className="detail-panel__header">
               <span className="detail-panel__eyebrow">
-                INFORMACIÃ“N DEL TRÃMITE
+                INFORMACIÓN DEL TRÁMITE
               </span>
               <button
                 type="button"
@@ -742,12 +742,12 @@ function CatalogoPage({ onInstitutionalAccess }) {
             {detalleLoading ? (
               <div className="loading-state loading-state--detail" role="status">
                 <span className="loading-spinner" />
-                <strong>Cargando informaciÃ³n</strong>
+                <strong>Cargando información</strong>
               </div>
             ) : detalleError ? (
               <div className="detail-error" role="alert">
                 <Icon name="info" size={24} />
-                <strong>No fue posible consultar el trÃ¡mite</strong>
+                <strong>No fue posible consultar el trámite</strong>
                 <p>{detalleError}</p>
               </div>
             ) : (
@@ -755,10 +755,10 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 <div className="detail-panel__title">
                   <span className="tramite-card__institution">
                     <Icon name="building" size={15} />
-                    {tramiteSeleccionado.institucion || "InstituciÃ³n pÃºblica"}
+                    {tramiteSeleccionado.institucion || "Institución pública"}
                   </span>
                   <h2 id="detail-title">{tramiteSeleccionado.nombre}</h2>
-                  <p>{tramiteSeleccionado.descripcion || "Sin descripciÃ³n publicada."}</p>
+                  <p>{tramiteSeleccionado.descripcion || "Sin descripción publicada."}</p>
                 </div>
 
                 <div className="detail-facts">
@@ -806,7 +806,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                     </ul>
                   ) : (
                     <p className="detail-muted">
-                      No hay requisitos registrados para este trÃ¡mite.
+                      No hay requisitos registrados para este trámite.
                     </p>
                   )}
                 </div>
@@ -814,7 +814,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 <div className="detail-section">
                   <h3>
                     <Icon name="shield" size={19} />
-                    AutenticaciÃ³n
+                    Autenticación
                   </h3>
 
                   {tramiteSeleccionado.mecanismos_autenticacion?.length > 0 ? (
@@ -824,7 +824,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                           <strong>{nombreMecanismo(mecanismo.nombre)}</strong>
                           {mecanismo.nivel_verificacion && (
                             <small>
-                              Nivel de verificaciÃ³n: {mecanismo.nivel_verificacion}
+                              Nivel de verificación: {mecanismo.nivel_verificacion}
                             </small>
                           )}
                           {mecanismo.descripcion && <p>{mecanismo.descripcion}</p>}
@@ -833,7 +833,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                     </div>
                   ) : (
                     <p className="detail-muted">
-                      No hay mecanismos adicionales registrados para este trÃ¡mite.
+                      No hay mecanismos adicionales registrados para este trámite.
                     </p>
                   )}
                 </div>
@@ -841,11 +841,11 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 <div className="detail-section">
                   <h3>
                     <Icon name="building" size={19} />
-                    Canales de atenciÃ³n
+                    Canales de atención
                   </h3>
                   <p className="detail-muted">
                     {tramiteSeleccionado.canales_atencion ||
-                      "No se han publicado canales de atenciÃ³n."}
+                      "No se han publicado canales de atención."}
                   </p>
                 </div>
 
@@ -853,7 +853,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                   <Icon name="info" size={18} />
                   <p>
                     Verifica los requisitos, costos y condiciones vigentes
-                    con la instituciÃ³n responsable antes de iniciar tu gestiÃ³n.
+                    con la institución responsable antes de iniciar tu gestión.
                   </p>
                 </div>
               </>
@@ -865,7 +865,7 @@ function CatalogoPage({ onInstitutionalAccess }) {
                 className="secondary-button"
                 onClick={() => setTramiteSeleccionado(null)}
               >
-                Cerrar informaciÃ³n
+                Cerrar información
               </button>
             </div>
           </section>
