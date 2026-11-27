@@ -1,4 +1,6 @@
 import { useState } from "react";
+import AtencionPage from "../modules/atencion/AtencionPage";
+import CiudadanoPage from "../modules/ciudadano/CiudadanoPage";
 import "./InstitutionalLayout.css";
 
 const MODULOS = {
@@ -6,6 +8,12 @@ const MODULOS = {
     nombre: "Resumen",
     descripcion: "Vista general de la actividad institucional.",
     simbolo: "⌂",
+  },
+  mis_solicitudes: {
+    nombre: "Mis solicitudes y pagos",
+    descripcion:
+      "Consulta el estado de tus solicitudes y paga tus órdenes de cobro vigentes.",
+    simbolo: "▤",
   },
   solicitudes: {
     nombre: "Solicitudes",
@@ -35,22 +43,14 @@ const MODULOS = {
 };
 
 const MODULOS_POR_PERFIL = {
-  funcionario: [
-    "dashboard",
-    "solicitudes",
-    "pagos",
-    "atencion",
-  ],
-  supervisor: [
-    "dashboard",
-    "solicitudes",
-    "atencion",
-    "supervision",
-  ],
-  auditor: [
-    "dashboard",
-    "auditoria",
-  ],
+  ciudadano: ["dashboard", "mis_solicitudes"],
+  CIUDADANO: ["dashboard", "mis_solicitudes"],
+  funcionario: ["dashboard", "solicitudes", "pagos", "atencion"],
+  FUNCIONARIO_INSTITUCIONAL: ["dashboard", "solicitudes", "pagos", "atencion"],
+  supervisor: ["dashboard", "solicitudes", "atencion", "supervision"],
+  SUPERVISOR_INSTITUCIONAL: ["dashboard", "solicitudes", "atencion", "supervision"],
+  auditor: ["dashboard", "auditoria"],
+  AUDITOR: ["dashboard", "auditoria"],
 };
 
 const METRICAS_DEMO = [
@@ -102,21 +102,19 @@ const ACTIVIDAD_DEMO = [
 ];
 
 function Dashboard({ usuario, modulosVisibles, onNavigate }) {
-  const nombre = usuario?.nombre?.trim() || "Usuario institucional";
+  const nombre = usuario?.nombre?.trim() || "Usuario";
 
   return (
     <div className="institutional-dashboard">
       <section className="institutional-welcome">
         <div>
-          <span className="institutional-eyebrow">
-            ESPACIO DE TRABAJO
-          </span>
+          <span className="institutional-eyebrow">ESPACIO DE TRABAJO</span>
 
           <h2>Bienvenido, {nombre}</h2>
 
           <p>
-            Desde este espacio puedes acceder a las funciones disponibles
-            según tu perfil institucional.
+            Desde este espacio puedes acceder a las funciones disponibles según
+            tu perfil en el sistema.
           </p>
         </div>
 
@@ -128,23 +126,16 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
 
       <div className="institutional-section-heading">
         <div>
-          <span className="institutional-eyebrow">
-            INDICADORES
-          </span>
+          <span className="institutional-eyebrow">INDICADORES</span>
           <h3>Resumen general</h3>
         </div>
 
-        <span className="institutional-demo-label">
-          Datos ficticios
-        </span>
+        <span className="institutional-demo-label">Datos ficticios</span>
       </div>
 
       <section className="institutional-metrics">
         {METRICAS_DEMO.map((metrica) => (
-          <article
-            className="institutional-metric"
-            key={metrica.etiqueta}
-          >
+          <article className="institutional-metric" key={metrica.etiqueta}>
             <div className="institutional-metric__top">
               <span>{metrica.etiqueta}</span>
               <span className="institutional-metric__symbol">
@@ -163,15 +154,11 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
         <section className="institutional-panel">
           <div className="institutional-panel__heading">
             <div>
-              <span className="institutional-eyebrow">
-                MOVIMIENTO
-              </span>
+              <span className="institutional-eyebrow">MOVIMIENTO</span>
               <h3>Actividad reciente</h3>
             </div>
 
-            <span className="institutional-demo-label">
-              Ejemplo
-            </span>
+            <span className="institutional-demo-label">Ejemplo</span>
           </div>
 
           <div className="institutional-activity">
@@ -197,9 +184,7 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
         <section className="institutional-panel institutional-shortcuts">
           <div className="institutional-panel__heading">
             <div>
-              <span className="institutional-eyebrow">
-                NAVEGACIÓN
-              </span>
+              <span className="institutional-eyebrow">NAVEGACIÓN</span>
               <h3>Accesos disponibles</h3>
             </div>
           </div>
@@ -222,9 +207,7 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
                   <small>{MODULOS[id].descripcion}</small>
                 </span>
 
-                <span className="institutional-shortcut__arrow">
-                  →
-                </span>
+                <span className="institutional-shortcut__arrow">→</span>
               </button>
             ))}
         </section>
@@ -233,10 +216,9 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
       <div className="institutional-disclaimer">
         <span>i</span>
         <p>
-          Esta interfaz corresponde a un prototipo académico.
-          Los indicadores, códigos y registros mostrados son ficticios.
-          No representan información oficial ni operaciones reales
-          de una institución pública.
+          Esta interfaz corresponde a un prototipo académico. Los indicadores,
+          códigos y registros mostrados son ficticios. No representan
+          información oficial ni operaciones reales de una institución pública.
         </p>
       </div>
     </div>
@@ -250,9 +232,7 @@ function ModuloEnPreparacion({ modulo }) {
         {modulo.simbolo}
       </div>
 
-      <span className="institutional-eyebrow">
-        MÓDULO INSTITUCIONAL
-      </span>
+      <span className="institutional-eyebrow">MÓDULO INSTITUCIONAL</span>
 
       <h2>{modulo.nombre}</h2>
 
@@ -266,9 +246,9 @@ function ModuloEnPreparacion({ modulo }) {
       <div className="institutional-disclaimer">
         <span>i</span>
         <p>
-          Esta sección forma parte de la demostración académica.
-          Sus operaciones se incorporarán progresivamente y no se
-          ejecutan gestiones reales en esta versión.
+          Esta sección forma parte de la demostración académica. Sus
+          operaciones se incorporarán progresivamente y no se ejecutan
+          gestiones reales en esta versión.
         </p>
       </div>
     </section>
@@ -278,16 +258,17 @@ function ModuloEnPreparacion({ modulo }) {
 function InstitutionalLayout({ usuario, onLogout }) {
   const [moduloActivo, setModuloActivo] = useState("dashboard");
 
+  const rolNormalizado = String(usuario?.rol || "").trim();
   const modulosVisibles =
-    MODULOS_POR_PERFIL[usuario?.rol] || ["dashboard"];
+    MODULOS_POR_PERFIL[rolNormalizado] ||
+    MODULOS_POR_PERFIL[rolNormalizado.toUpperCase()] ||
+    ["dashboard"];
 
   const moduloActual = MODULOS[moduloActivo] || MODULOS.dashboard;
 
-  const nombre =
-    usuario?.nombre?.trim() || "Usuario institucional";
+  const nombre = usuario?.nombre?.trim() || "Usuario";
 
-  const inicial =
-    usuario?.inicial || nombre.charAt(0).toUpperCase() || "U";
+  const inicial = usuario?.inicial || nombre.charAt(0).toUpperCase() || "U";
 
   function navegar(id) {
     if (modulosVisibles.includes(id)) {
@@ -299,9 +280,7 @@ function InstitutionalLayout({ usuario, onLogout }) {
     <div className="institutional-shell">
       <aside className="institutional-sidebar">
         <div className="institutional-brand">
-          <div className="institutional-brand__symbol">
-            S
-          </div>
+          <div className="institutional-brand__symbol">S</div>
 
           <div>
             <strong>SIGC</strong>
@@ -311,9 +290,7 @@ function InstitutionalLayout({ usuario, onLogout }) {
 
         <div className="institutional-sidebar__divider" />
 
-        <div className="institutional-sidebar__label">
-          PLATAFORMA INTERNA
-        </div>
+        <div className="institutional-sidebar__label">PLATAFORMA INTERNA</div>
 
         <nav
           className="institutional-navigation"
@@ -330,9 +307,7 @@ function InstitutionalLayout({ usuario, onLogout }) {
                   moduloActivo === id ? "is-active" : ""
                 }`}
                 onClick={() => navegar(id)}
-                aria-current={
-                  moduloActivo === id ? "page" : undefined
-                }
+                aria-current={moduloActivo === id ? "page" : undefined}
               >
                 <span className="institutional-navigation__symbol">
                   {modulo.simbolo}
@@ -349,9 +324,7 @@ function InstitutionalLayout({ usuario, onLogout }) {
         </nav>
 
         <div className="institutional-sidebar__footer">
-          <span className="institutional-sidebar__footer-mark">
-            DEMO
-          </span>
+          <span className="institutional-sidebar__footer-mark">DEMO</span>
 
           <p>
             Prototipo académico
@@ -364,7 +337,7 @@ function InstitutionalLayout({ usuario, onLogout }) {
       <div className="institutional-main">
         <header className="institutional-topbar">
           <div className="institutional-breadcrumb">
-            <span>Plataforma interna</span>
+            <span>Plataforma</span>
             <span>/</span>
             <strong>{moduloActual.nombre}</strong>
           </div>
@@ -372,12 +345,10 @@ function InstitutionalLayout({ usuario, onLogout }) {
           <div className="institutional-user">
             <div className="institutional-user__details">
               <strong>{nombre}</strong>
-              <small>{usuario?.rolNombre || "Perfil de demostración"}</small>
+              <small>{usuario?.rolNombre || rolNormalizado || "Usuario"}</small>
             </div>
 
-            <div className="institutional-user__avatar">
-              {inicial}
-            </div>
+            <div className="institutional-user__avatar">{inicial}</div>
 
             <button
               type="button"
@@ -413,6 +384,10 @@ function InstitutionalLayout({ usuario, onLogout }) {
               modulosVisibles={modulosVisibles}
               onNavigate={navegar}
             />
+          ) : moduloActivo === "mis_solicitudes" ? (
+            <CiudadanoPage usuario={usuario} />
+          ) : moduloActivo === "atencion" || moduloActivo === "supervision" ? (
+            <AtencionPage />
           ) : (
             <ModuloEnPreparacion modulo={moduloActual} />
           )}
