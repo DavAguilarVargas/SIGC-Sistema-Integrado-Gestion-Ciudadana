@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import { pool } from "./config/database.js";
 import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.routes.js";
+import accesoRoutes from "./modules/acceso/acceso.routes.js";
 
 const app = express();
 
@@ -53,6 +54,8 @@ app.get("/api/health/db", async (req, res) => {
 // Rutas del catálogo de trámites.
 app.use("/api/catalogo", catalogoRoutes);
 
+// Rutas del modulo de acceso y autenticacion.
+app.use("/api/acceso", accesoRoutes);
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({
