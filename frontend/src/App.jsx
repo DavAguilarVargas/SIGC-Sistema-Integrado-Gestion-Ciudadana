@@ -4,6 +4,8 @@ import CatalogoPage from "./modules/catalogo/CatalogoPage";
 import LoginPage from "./modules/acceso/LoginPage";
 import ContextSelector from "./modules/acceso/ContextSelector";
 import InstitutionalLayout from "./layouts/InstitutionalLayout";
+import NuevaSolicitud from "./modules/ciudadano/NuevaSolicitud";
+import SeguimientoPage from "./modules/ciudadano/SeguimientoPage";
 
 import {
   iniciarSesion as iniciarSesionApi,
@@ -92,6 +94,7 @@ async function aplicarAccesoConContexto(datos, aplicarDatosSesion) {
 
   aplicarDatosSesion(datos);
 }
+
 function App() {
   const [vista, setVista] = useState("cargando");
 
@@ -103,6 +106,9 @@ function App() {
   const [contextoCargando, setContextoCargando] = useState(null);
   const [errorContexto, setErrorContexto] = useState("");
   const [errorInicial, setErrorInicial] = useState("");
+
+  const [tramiteSolicitud, setTramiteSolicitud] = useState(null);
+  const [codigoSeguimientoInicial, setCodigoSeguimientoInicial] = useState("");
 
   // Aplicar los datos devueltos por el backend.
   // Si la respuesta no incluye contextos, se conserva
@@ -332,9 +338,42 @@ function App() {
     );
   }
 
+  if (vista === "nueva-solicitud" && tramiteSolicitud) {
+    return (
+      <NuevaSolicitud
+        tramite={tramiteSolicitud}
+        usuario={usuario}
+        onBack={() => setVista("catalogo")}
+        onCreated={(creada) => {
+          const codigo =
+            creada?.codigo_solicitud ||
+            creada?.solicitud?.codigo_solicitud ||
+            "";
+          if (codigo) {
+            setCodigoSeguimientoInicial(codigo);
+          }
+        }}
+      />
+    );
+  }
+
+  if (vista === "seguimiento") {
+    return (
+      <SeguimientoPage
+        codigoInicial={codigoSeguimientoInicial}
+        onBack={() => setVista("catalogo")}
+      />
+    );
+  }
+
   return (
     <CatalogoPage
       onInstitutionalAccess={abrirAccesoInstitucional}
+      onStartTramite={(tramite) => {
+        setTramiteSolicitud(tramite);
+        setVista("nueva-solicitud");
+      }}
+      onOpenSeguimiento={() => setVista("seguimiento")}
     />
   );
 }
