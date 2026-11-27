@@ -503,3 +503,25 @@
     transition: none;
   }
 }
+
+.access-alert {
+  padding: 11px 13px;
+  color: #8c3935;
+  background: #fbefed;
+  border: 1px solid #efd4d0;
+  border-radius: 9px;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.access-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+  transform: none;
+}
+
+.access-password button:disabled,
+.access-back:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
