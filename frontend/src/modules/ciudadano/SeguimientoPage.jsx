@@ -538,9 +538,10 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                                   {doc.nombre_archivo || `Documento ${idx + 1}`}
                                 </strong>
                                 <small>
-                                  {etiquetaEstadoDocumento(
-                                    doc.estado_revision
-                                  )}
+                                  {etiquetaEstadoDocumento(doc.estado_revision)}
+                                  {doc.url_descarga ? (
+                                    <> · <a href={doc.url_descarga} target="_blank" rel="noreferrer">Ver documento</a></>
+                                  ) : null}
                                 </small>
                               </span>
                             </li>

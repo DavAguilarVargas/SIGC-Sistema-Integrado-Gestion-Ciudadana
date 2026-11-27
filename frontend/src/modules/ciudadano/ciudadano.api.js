@@ -18,16 +18,38 @@ export async function crearSolicitud(payload) {
   return respuesta.data.data;
 }
 
-// Subir o adjuntar un documento a una solicitud.
+// Subir un documento mediante URL firmada de Supabase Storage.
+// El archivo se transmite directamente al bucket privado; el backend registra sus metadatos.
 export async function subirDocumentoSolicitud(idSolicitud, formData) {
-  const respuesta = await api.post(
-    `/solicitudes/${idSolicitud}/documentos`,
-    formData,
-    {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-    }
-  );
-  return respuesta.data.data;
+  const archivo = formData.get("archivo");
+  const idRequisito = formData.get("id_requisito");
+  if (!(archivo instanceof File)) throw new Error("No se seleccionó un archivo válido.");
+
+  const extension = archivo.name.split(".").pop().toLowerCase();
+  const mimePorExtension = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+  const contentType = archivo.type || mimePorExtension[extension] || "";
+  const preparado = await api.post(`/solicitudes/${idSolicitud}/documentos/upload-url`, {
+    nombre_archivo: archivo.name,
+    content_type: contentType,
+    tamano: archivo.size,
+    id_requisito: idRequisito || null,
+  });
+  const { uploadUrl, path } = preparado.data.data;
+
+  const subida = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": contentType, "x-upsert": "false" },
+    body: archivo,
+  });
+  if (!subida.ok) {
+    const detalle = await subida.text().catch(() => "");
+    throw new Error(detalle || `No se pudo subir ${archivo.name} al almacenamiento.`);
+  }
+
+  const confirmacion = await api.post(`/solicitudes/${idSolicitud}/documentos/confirmar`, {
+    path,
+    nombre_archivo: archivo.name,
+    id_requisito: idRequisito || null,
+  });
+  return confirmacion.data.data;
 }
