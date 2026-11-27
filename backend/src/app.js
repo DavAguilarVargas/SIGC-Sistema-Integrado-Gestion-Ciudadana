@@ -5,6 +5,8 @@ import { pool } from "./config/database.js";
 import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.routes.js";
 import accesoRoutes from "./modules/acceso/acceso.routes.js";
 
+import solicitudesRoutes from "./modules/tramites-solicitudes/solicitudes/solicitudes.routes.js";
+
 const app = express();
 
 // Configuración de middleware.
@@ -56,6 +58,10 @@ app.use("/api/catalogo", catalogoRoutes);
 
 // Rutas del modulo de acceso y autenticacion.
 app.use("/api/acceso", accesoRoutes);
+
+// Rutas de solicitudes ciudadanas.
+app.use("/api/solicitudes", solicitudesRoutes);
+
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({

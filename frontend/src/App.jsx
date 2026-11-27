@@ -8,6 +8,7 @@ import InstitutionalLayout from "./layouts/InstitutionalLayout";
 import NuevaSolicitud from "./modules/ciudadano/NuevaSolicitud";
 import SeguimientoPage from "./modules/ciudadano/SeguimientoPage";
 import PanelCiudadano from "./modules/ciudadano/PanelCiudadano";
+import { listarSolicitudes } from "./modules/ciudadano/ciudadano.api";
 
 import {
   iniciarSesion as iniciarSesionApi,
@@ -81,6 +82,8 @@ function App() {
   const [contextoCargando, setContextoCargando] = useState(null);
   const [errorContexto, setErrorContexto] = useState("");
   const [errorInicial, setErrorInicial] = useState("");
+
+  const [solicitudes, setSolicitudes] = useState([]);
 
   // Indica qué tipo de acceso está intentando realizar el usuario.
   const [destinoAcceso, setDestinoAcceso] = useState("ciudadano");
@@ -245,6 +248,37 @@ function App() {
       cancelado = true;
     };
   }, [recuperarSesion]);
+
+  const cargarSolicitudes = useCallback(async () => {
+    try {
+      const data = await listarSolicitudes();
+
+      const lista = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.solicitudes)
+        ? data.solicitudes
+        : [];
+
+      setSolicitudes(
+        lista.map((solicitud) => ({
+          ...solicitud,
+          nombre_tramite: solicitud.tramite,
+          codigo: solicitud.codigo_solicitud,
+          estado: solicitud.estado_actual,
+          fecha: solicitud.fecha_registro,
+      }))
+      );
+    } catch (error) {
+      console.error("Error al cargar solicitudes:", error);
+      setSolicitudes([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (vista === "ciudadano" && usuario && esContextoCiudadano(contextoActivo)) {
+      cargarSolicitudes();
+    }
+  }, [vista, usuario, contextoActivo, cargarSolicitudes]);
 
   function reintentarSesion() {
     setErrorInicial("");
@@ -457,7 +491,7 @@ function App() {
     return (
       <PanelCiudadano
         usuario={usuario}
-        solicitudes={[]}
+        solicitudes={solicitudes}
         onNewTramite={abrirCatalogoCiudadano}
         onOpenCatalogo={abrirCatalogoCiudadano}
         onContinueTramite={continuarTramitePendiente}
@@ -465,6 +499,8 @@ function App() {
       />
     );
   }
+
+  
 
   // Formulario de nueva solicitud.
   if (
@@ -487,6 +523,7 @@ function App() {
           if (codigo) {
             setCodigoSeguimientoInicial(codigo);
           }
+          cargarSolicitudes();
         }}
       />
     );
