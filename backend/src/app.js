@@ -5,6 +5,7 @@ import { pool } from "./config/database.js";
 import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.routes.js";
 import accesoRoutes from "./modules/acceso/acceso.routes.js";
 import bandejaRoutes from "./modules/atencion-supervision/bandeja/bandeja.routes.js";
+import asignacionRoutes from "./modules/atencion-supervision/asignacion/asignacion.routes.js";
 
 const app = express();
 
@@ -59,6 +60,7 @@ app.use("/api/catalogo", catalogoRoutes);
 app.use("/api/acceso", accesoRoutes);
 // Rutas de atencion y supervision institucional.
 app.use("/api/atencion", bandejaRoutes);
+app.use("/api/atencion", asignacionRoutes);
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({
