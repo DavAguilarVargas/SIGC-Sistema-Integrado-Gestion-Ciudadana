@@ -48,6 +48,18 @@ const MODULOS = {
   },
 };
 
+const MODULOS_POR_PERFIL = {
+  CIUDADANO: ["dashboard", "mis_solicitudes"],
+  FUNCIONARIO_INSTITUCIONAL: ["dashboard", "solicitudes", "atencion"],
+  SUPERVISOR_INSTITUCIONAL: [
+    "dashboard",
+    "solicitudes",
+    "atencion",
+    "supervision",
+  ],
+  AUDITOR: ["dashboard", "auditoria"],
+};
+
 const PERMISOS_POR_MODULO = {
   dashboard: [],
 
@@ -304,13 +316,20 @@ function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
     .toUpperCase();
   const esCiudadano = rolNormalizado === "CIUDADANO";
 
+  const listaPermisos =
+    Array.isArray(permisos) && permisos.length > 0
+      ? permisos
+      : Array.isArray(usuario?.permisos)
+      ? usuario.permisos
+      : [];
+
   const permisosUsuario = new Set(
-    (Array.isArray(permisos) ? permisos : [])
+    listaPermisos
       .map((permiso) => (typeof permiso === "string" ? permiso : permiso?.nombre))
       .filter(Boolean)
   );
 
-  const modulosVisibles = Object.entries(PERMISOS_POR_MODULO)
+  const modulosPorPermisos = Object.entries(PERMISOS_POR_MODULO)
     .filter(([id, requeridos]) => {
       if (id === "dashboard") return true;
       if (id === "mis_solicitudes") return esCiudadano;
@@ -318,6 +337,11 @@ function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
       return requeridos.some((permiso) => permisosUsuario.has(permiso));
     })
     .map(([id]) => id);
+
+  const modulosVisibles =
+    permisosUsuario.size > 0
+      ? modulosPorPermisos
+      : MODULOS_POR_PERFIL[rolNormalizado] || ["dashboard"];
 
   const moduloActivoVisible = modulosVisibles.includes(moduloActivo)
     ? moduloActivo
