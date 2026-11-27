@@ -406,3 +406,18 @@ export async function cerrarSesion(tokenSesion) {
 
   return revocacion !== null;
 }
+
+// ============================================================
+// 5. CONSULTA DE CONTEXTOS DISPONIBLES
+// ============================================================
+
+export async function listarContextosDisponibles(idUsuario) {
+  const idValidado = validarIdPositivo(
+    idUsuario,
+    "El ID del usuario"
+  );
+
+  return accesoRepository.obtenerContextosDisponibles(
+    idValidado
+  );
+}

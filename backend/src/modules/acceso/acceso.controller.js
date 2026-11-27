@@ -84,32 +84,48 @@ export async function iniciarSesion(req, res) {
 // GET: consultar la sesion autenticada.
 // Puede existir una sesion valida sin contexto seleccionado.
 export async function obtenerSesion(req, res) {
-  const sesion = req.auth;
+  try {
+    const sesion = req.auth;
 
-  return res.status(200).json({
-    success: true,
-    data: {
-      usuario: {
-        id_usuario: sesion.id_usuario,
-        nombre_usuario: sesion.nombre_usuario,
-        correo: sesion.correo,
+    // Recuperar los contextos autorizados para reconstruir
+    // la interfaz despues de actualizar el navegador.
+    const contextos =
+      await accesoService.listarContextosDisponibles(
+        sesion.id_usuario
+      );
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        usuario: {
+          id_usuario: sesion.id_usuario,
+          nombre_usuario: sesion.nombre_usuario,
+          correo: sesion.correo,
+        },
+
+        sesion: {
+          id_sesion: sesion.id_sesion,
+          id_usuario_rol_activo:
+            sesion.id_usuario_rol_activo,
+          fecha_creacion: sesion.fecha_creacion,
+          fecha_expiracion: sesion.fecha_expiracion,
+          ultima_actividad: sesion.ultima_actividad,
+        },
+
+        contextoActivo: sesion.contexto_activo,
+        permisos: sesion.permisos,
+        contextos,
       },
+    });
 
-      sesion: {
-        id_sesion: sesion.id_sesion,
-        id_usuario_rol_activo:
-          sesion.id_usuario_rol_activo,
-        fecha_creacion: sesion.fecha_creacion,
-        fecha_expiracion: sesion.fecha_expiracion,
-        ultima_actividad: sesion.ultima_actividad,
-      },
-
-      contextoActivo: sesion.contexto_activo,
-      permisos: sesion.permisos,
-    },
-  });
+  } catch (error) {
+    return responderError(
+      res,
+      error,
+      "No fue posible consultar la sesion."
+    );
+  }
 }
-
 // POST: seleccionar un contexto autorizado.
 export async function seleccionarContexto(req, res) {
   const tokenSesion = extraerTokenSesion(
