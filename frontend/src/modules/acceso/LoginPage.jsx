@@ -53,9 +53,15 @@ function LoginPage({ onBack, onLogin }) {
       }
 
       const { usuario, contextoActivo, permisos } = payload.data;
-      onLogin?.(
-        construirDatosUsuario(usuario || usuarioBase, contextoActivo, permisos)
+      const datosUsuario = construirDatosUsuario(
+        usuario || usuarioBase,
+        contextoActivo,
+        permisos
       );
+
+      if (typeof onLogin === "function") {
+        await onLogin(datosUsuario);
+      }
     } catch (err) {
       setError(
         err?.response?.data?.message ||
@@ -69,6 +75,11 @@ function LoginPage({ onBack, onLogin }) {
 
   async function manejarLogin(event) {
     event.preventDefault();
+    if (!identificador.trim() || !contrasena) {
+      setError("Ingresa tu identificador y contraseña.");
+      return;
+    }
+
     setEnviando(true);
     setError("");
 
@@ -132,15 +143,14 @@ function LoginPage({ onBack, onLogin }) {
             aria-label="Volver al portal ciudadano"
           >
             <span className="access-brand__symbol">S</span>
+
             <span className="access-brand__text">
               <strong>SIGC</strong>
               <small>Sistema Integrado de Gestión Ciudadana</small>
             </span>
           </button>
 
-          <span className="access-header__label">
-            Plataforma institucional
-          </span>
+          <span className="access-header__label">Plataforma institucional</span>
         </header>
 
         <section className="access-layout">
@@ -148,9 +158,7 @@ function LoginPage({ onBack, onLogin }) {
             <div className="access-intro__decoration access-intro__decoration--one" />
             <div className="access-intro__decoration access-intro__decoration--two" />
 
-            <span className="access-eyebrow">
-              ACCESO INSTITUCIONAL
-            </span>
+            <span className="access-eyebrow">ACCESO INSTITUCIONAL</span>
 
             <h1>
               Una gestión pública
@@ -159,8 +167,8 @@ function LoginPage({ onBack, onLogin }) {
             </h1>
 
             <p className="access-intro__description">
-              Espacio de trabajo para la gestión, atención y seguimiento
-              de solicitudes ciudadanas desde una plataforma centralizada.
+              Accede a las funciones institucionales que han sido autorizadas
+              para tu cuenta y contexto de trabajo.
             </p>
 
             <div className="access-intro__features">
@@ -184,7 +192,7 @@ function LoginPage({ onBack, onLogin }) {
                 <span className="access-feature__number">03</span>
                 <span>
                   <strong>Trazabilidad</strong>
-                  <small>Registro de operaciones</small>
+                  <small>Operaciones vinculadas a usuarios</small>
                 </span>
               </div>
             </div>
@@ -203,7 +211,8 @@ function LoginPage({ onBack, onLogin }) {
                   </span>
                   <h2>Iniciar sesión</h2>
                   <p>
-                    Ingresa tu usuario o correo y contraseña registrados en el sistema.
+                    Ingresa tu usuario o correo y contraseña registrados en el
+                    sistema.
                   </p>
                 </div>
 
@@ -216,6 +225,7 @@ function LoginPage({ onBack, onLogin }) {
                       onChange={(event) => setIdentificador(event.target.value)}
                       placeholder="Ej. funcionario o correo@institucion.gob"
                       autoComplete="username"
+                      maxLength={120}
                       disabled={enviando}
                       required
                     />
@@ -243,6 +253,7 @@ function LoginPage({ onBack, onLogin }) {
                             ? "Ocultar contraseña"
                             : "Mostrar contraseña"
                         }
+                        disabled={enviando}
                       >
                         {mostrarPassword ? "Ocultar" : "Mostrar"}
                       </button>
@@ -250,9 +261,9 @@ function LoginPage({ onBack, onLogin }) {
                   </label>
 
                   {error && (
-                    <p className="access-demo-notice" role="alert">
+                    <div className="access-alert" role="alert">
                       {error}
-                    </p>
+                    </div>
                   )}
 
                   <button
@@ -264,6 +275,15 @@ function LoginPage({ onBack, onLogin }) {
                     <span aria-hidden="true">→</span>
                   </button>
                 </form>
+
+                <div className="access-demo-notice">
+                  <span aria-hidden="true">ⓘ</span>
+                  <p>
+                    <strong>Acceso protegido.</strong> Las credenciales se
+                    verifican en el servidor. Los contextos y permisos
+                    disponibles son determinados por el SIGC.
+                  </p>
+                </div>
               </>
             ) : (
               <>
@@ -329,9 +349,9 @@ function LoginPage({ onBack, onLogin }) {
                   </fieldset>
 
                   {error && (
-                    <p className="access-demo-notice" role="alert">
+                    <div className="access-alert" role="alert">
                       {error}
-                    </p>
+                    </div>
                   )}
 
                   <button

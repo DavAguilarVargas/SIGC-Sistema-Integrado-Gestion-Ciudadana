@@ -40,17 +40,56 @@ const MODULOS = {
     descripcion: "Consulta de eventos y trazabilidad de operaciones.",
     simbolo: "⌁",
   },
+  administracion: {
+    nombre: "Administración",
+    descripcion:
+      "Gestión de instituciones, usuarios, roles y configuración de la plataforma.",
+    simbolo: "ADM",
+  },
 };
 
-const MODULOS_POR_PERFIL = {
-  ciudadano: ["dashboard", "mis_solicitudes"],
-  CIUDADANO: ["dashboard", "mis_solicitudes"],
-  funcionario: ["dashboard", "solicitudes", "pagos", "atencion"],
-  FUNCIONARIO_INSTITUCIONAL: ["dashboard", "solicitudes", "pagos", "atencion"],
-  supervisor: ["dashboard", "solicitudes", "atencion", "supervision"],
-  SUPERVISOR_INSTITUCIONAL: ["dashboard", "solicitudes", "atencion", "supervision"],
-  auditor: ["dashboard", "auditoria"],
-  AUDITOR: ["dashboard", "auditoria"],
+const PERMISOS_POR_MODULO = {
+  dashboard: [],
+
+  mis_solicitudes: [],
+
+  solicitudes: [
+    "SOLICITUD_UNIDAD_CONSULTAR",
+    "SOLICITUD_ASIGNADA_CONSULTAR",
+    "SOLICITUD_INSTITUCION_CONSULTAR",
+  ],
+
+  pagos: [],
+
+  atencion: [
+    "DOCUMENTO_REVISION_REGISTRAR",
+    "OBSERVACION_REGISTRAR",
+    "CORRECCION_SOLICITAR",
+    "ESTADO_SOLICITUD_ACTUALIZAR",
+    "RESULTADO_GESTION_REGISTRAR",
+  ],
+
+  supervision: [
+    "SOLICITUD_ASIGNAR",
+    "SOLICITUD_REASIGNAR",
+    "GESTION_SUPERVISAR",
+    "REPORTE_GESTION_CONSULTAR",
+    "CONTROL_TRAMITE_REGISTRAR",
+    "INDICADOR_TRANSPARENCIA_CONSULTAR",
+  ],
+
+  auditoria: ["AUDITORIA_CONSULTAR"],
+
+  administracion: [
+    "INSTITUCION_ADMINISTRAR",
+    "UNIDAD_ADMINISTRAR",
+    "TRAMITE_ADMINISTRAR",
+    "USUARIO_ADMINISTRAR",
+    "ROL_ADMINISTRAR",
+    "PERMISO_ADMINISTRAR",
+    "USUARIO_ROL_ADMINISTRAR",
+    "FUNCIONARIO_UNIDAD_ADMINISTRAR",
+  ],
 };
 
 const METRICAS_DEMO = [
@@ -255,16 +294,36 @@ function ModuloEnPreparacion({ modulo }) {
   );
 }
 
-function InstitutionalLayout({ usuario, onLogout }) {
+function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
   const [moduloActivo, setModuloActivo] = useState("dashboard");
 
-  const rolNormalizado = String(usuario?.rol || "").trim();
-  const modulosVisibles =
-    MODULOS_POR_PERFIL[rolNormalizado] ||
-    MODULOS_POR_PERFIL[rolNormalizado.toUpperCase()] ||
-    ["dashboard"];
+  const rolNormalizado = String(
+    usuario?.rol || usuario?.contextoActivo?.rol || ""
+  )
+    .trim()
+    .toUpperCase();
+  const esCiudadano = rolNormalizado === "CIUDADANO";
 
-  const moduloActual = MODULOS[moduloActivo] || MODULOS.dashboard;
+  const permisosUsuario = new Set(
+    (Array.isArray(permisos) ? permisos : [])
+      .map((permiso) => (typeof permiso === "string" ? permiso : permiso?.nombre))
+      .filter(Boolean)
+  );
+
+  const modulosVisibles = Object.entries(PERMISOS_POR_MODULO)
+    .filter(([id, requeridos]) => {
+      if (id === "dashboard") return true;
+      if (id === "mis_solicitudes") return esCiudadano;
+      if (id === "pagos") return false;
+      return requeridos.some((permiso) => permisosUsuario.has(permiso));
+    })
+    .map(([id]) => id);
+
+  const moduloActivoVisible = modulosVisibles.includes(moduloActivo)
+    ? moduloActivo
+    : "dashboard";
+
+  const moduloActual = MODULOS[moduloActivoVisible] || MODULOS.dashboard;
 
   const nombre = usuario?.nombre?.trim() || "Usuario";
 
@@ -304,10 +363,10 @@ function InstitutionalLayout({ usuario, onLogout }) {
                 type="button"
                 key={id}
                 className={`institutional-navigation__item ${
-                  moduloActivo === id ? "is-active" : ""
+                  moduloActivoVisible === id ? "is-active" : ""
                 }`}
                 onClick={() => navegar(id)}
-                aria-current={moduloActivo === id ? "page" : undefined}
+                aria-current={moduloActivoVisible === id ? "page" : undefined}
               >
                 <span className="institutional-navigation__symbol">
                   {modulo.simbolo}
@@ -315,7 +374,7 @@ function InstitutionalLayout({ usuario, onLogout }) {
 
                 <span>{modulo.nombre}</span>
 
-                {moduloActivo === id && (
+                {moduloActivoVisible === id && (
                   <span className="institutional-navigation__indicator" />
                 )}
               </button>
@@ -361,6 +420,11 @@ function InstitutionalLayout({ usuario, onLogout }) {
         </header>
 
         <main className="institutional-content">
+          {error && (
+            <div className="access-alert" role="alert">
+              {error}
+            </div>
+          )}
           <div className="institutional-page-heading">
             <div>
               <span className="institutional-eyebrow">
@@ -378,15 +442,16 @@ function InstitutionalLayout({ usuario, onLogout }) {
             </span>
           </div>
 
-          {moduloActivo === "dashboard" ? (
+          {moduloActivoVisible === "dashboard" ? (
             <Dashboard
               usuario={usuario}
               modulosVisibles={modulosVisibles}
               onNavigate={navegar}
             />
-          ) : moduloActivo === "mis_solicitudes" ? (
+          ) : moduloActivoVisible === "mis_solicitudes" ? (
             <CiudadanoPage usuario={usuario} />
-          ) : moduloActivo === "atencion" || moduloActivo === "supervision" ? (
+          ) : moduloActivoVisible === "atencion" ||
+            moduloActivoVisible === "supervision" ? (
             <AtencionPage />
           ) : (
             <ModuloEnPreparacion modulo={moduloActual} />
