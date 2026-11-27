@@ -222,7 +222,39 @@ export async function asignarSolicitud({
       )
     ).rows[0];
 
-    // 7. Registrar en auditoria (RN-15: solo se inserta).
+    // 7. Ciclo de vida (informe v1.3): al asignar un funcionario, una
+    //    solicitud REGISTRADA pasa a EN_REVISION (responsable: supervisor).
+    //    Cada cambio de estado queda en historial_estado (RN-10).
+    let estadoNuevo = solicitud.estado_actual;
+
+    if (solicitud.estado_actual === "REGISTRADA") {
+      estadoNuevo = "EN_REVISION";
+
+      await client.query(
+        `
+          UPDATE solicitud
+          SET estado_actual = 'EN_REVISION'
+          WHERE id_solicitud = $1;
+        `,
+        [idSolicitud]
+      );
+
+      await client.query(
+        `
+          INSERT INTO historial_estado
+            (id_solicitud, id_usuario, estado_anterior,
+             estado_nuevo, observacion)
+          VALUES ($1, $2, 'REGISTRADA', 'EN_REVISION', $3);
+        `,
+        [
+          idSolicitud,
+          idUsuarioSupervisor,
+          "Asignacion de la solicitud a un funcionario.",
+        ]
+      );
+    }
+
+    // 8. Registrar en auditoria (RN-15: solo se inserta).
     await client.query(
       `
         INSERT INTO auditoria
@@ -239,6 +271,8 @@ export async function asignarSolicitud({
           codigo_solicitud: solicitud.codigo_solicitud,
           id_funcionario_anterior: activa ? activa.id_funcionario : null,
           id_funcionario_nuevo: idFuncionarioDestino,
+          estado_anterior: solicitud.estado_actual,
+          estado_nuevo: estadoNuevo,
           motivo: motivo || null,
         }),
       ]
@@ -254,6 +288,7 @@ export async function asignarSolicitud({
       fecha_asignacion: nueva.fecha_asignacion,
       reasignada: Boolean(activa),
       id_funcionario_anterior: activa ? activa.id_funcionario : null,
+      estado_solicitud: estadoNuevo,
     };
   } catch (error) {
     try {
