@@ -3,6 +3,11 @@ import { createHash, randomBytes } from "node:crypto";
 
 import * as accesoRepository from "./acceso.repository.js";
 
+import {
+  ejecutarTransaccion,
+  establecerContextoSesion,
+} from "../../config/database.transaction.js";
+
 // ============================================================
 // CONFIGURACION DE SESIONES
 // ============================================================
@@ -152,7 +157,8 @@ export async function iniciarSesion(datos = {}) {
     datos.contrasena
   );
 
-  // Buscar la cuenta por nombre de usuario o correo.
+  // Buscar la cuenta antes de abrir una transaccion.
+  // La verificacion bcrypt no debe retener una conexion del pool.
   const usuario =
     await accesoRepository.buscarUsuarioPorIdentificador(
       identificador
@@ -170,7 +176,7 @@ export async function iniciarSesion(datos = {}) {
     );
   }
 
-  // Verificar la contrasena mediante bcrypt.
+  // La verificacion de contrasena permanece en Node.js.
   const contrasenaCorrecta = await bcrypt.compare(
     contrasena,
     usuario.clave_hash
@@ -183,21 +189,7 @@ export async function iniciarSesion(datos = {}) {
     );
   }
 
-  // Obtener los contextos autorizados desde PostgreSQL.
-  const contextos =
-    await accesoRepository.obtenerContextosDisponibles(
-      usuario.id_usuario
-    );
-
-  // No se permite iniciar una sesion operativa sin contextos.
-  if (!Array.isArray(contextos) || contextos.length === 0) {
-    throw crearErrorServicio(
-      "La cuenta no tiene asignaciones de acceso activas.",
-      403
-    );
-  }
-
-  // Crear un token opaco y almacenar solamente su hash.
+  // Generar el token y almacenar solamente su hash.
   const tokenSesion = generarTokenSesion();
   const tokenHash = calcularHashToken(tokenSesion);
 
@@ -205,36 +197,58 @@ export async function iniciarSesion(datos = {}) {
     Date.now() + DURACION_SESION_MINUTOS * 60 * 1000
   );
 
-  // La sesion comienza sin contexto activo.
-  const sesion = await accesoRepository.crearSesion({
-    idUsuario: usuario.id_usuario,
-    tokenHash,
-    fechaExpiracion,
+  return ejecutarTransaccion(async (client) => {
+    // Crear primero la sesion dentro de la transaccion.
+    const sesion = await accesoRepository.crearSesion({
+      idUsuario: usuario.id_usuario,
+      tokenHash,
+      fechaExpiracion,
+    }, client);
+
+    // Establecer el contexto desde una sesion ya existente.
+    await establecerContextoSesion(client, tokenHash);
+
+    // Obtener los contextos utilizando la identidad
+    // derivada de la sesion vigente.
+    const contextos =
+      await accesoRepository.obtenerContextosDisponibles(
+        usuario.id_usuario,
+        client
+      );
+
+    // Si no existen contextos, el ROLLBACK eliminara
+    // tambien la sesion que acaba de crearse.
+    if (!Array.isArray(contextos) || contextos.length === 0) {
+      throw crearErrorServicio(
+        "La cuenta no tiene asignaciones de acceso activas.",
+        403
+      );
+    }
+
+    // Nunca devolver clave_hash al controlador.
+    return {
+      tokenSesion,
+
+      usuario: {
+        id_usuario: usuario.id_usuario,
+        nombre_usuario: usuario.nombre_usuario,
+        correo: usuario.correo,
+        tiene_perfil_ciudadano:
+          usuario.tiene_perfil_ciudadano,
+        tiene_perfil_funcionario:
+          usuario.tiene_perfil_funcionario,
+      },
+
+      sesion: {
+        id_sesion: sesion.id_sesion,
+        fecha_creacion: sesion.fecha_creacion,
+        fecha_expiracion: sesion.fecha_expiracion,
+        ultima_actividad: sesion.ultima_actividad,
+      },
+
+      contextos,
+    };
   });
-
-  // Nunca devolver clave_hash al controlador.
-  return {
-    tokenSesion,
-
-    usuario: {
-      id_usuario: usuario.id_usuario,
-      nombre_usuario: usuario.nombre_usuario,
-      correo: usuario.correo,
-      tiene_perfil_ciudadano:
-        usuario.tiene_perfil_ciudadano,
-      tiene_perfil_funcionario:
-        usuario.tiene_perfil_funcionario,
-    },
-
-    sesion: {
-      id_sesion: sesion.id_sesion,
-      fecha_creacion: sesion.fecha_creacion,
-      fecha_expiracion: sesion.fecha_expiracion,
-      ultima_actividad: sesion.ultima_actividad,
-    },
-
-    contextos,
-  };
 }
 
 
@@ -242,19 +256,17 @@ export async function iniciarSesion(datos = {}) {
 // 2. VALIDACION DE SESION
 // ============================================================
 
-export async function validarSesion(tokenSesion) {
-  const tokenHash = calcularHashToken(tokenSesion);
-
-  if (!tokenHash) {
-    return null;
-  }
+async function validarSesionConCliente(tokenHash, client) {
+  // El hash de sesion determina el contexto de la transaccion.
+  await establecerContextoSesion(client, tokenHash);
 
   // Comprobar existencia, estado de cuenta, expiracion,
   // revocacion e inactividad maxima.
   const sesion =
     await accesoRepository.buscarSesionValida(
       tokenHash,
-      INACTIVIDAD_MAXIMA_SEGUNDOS
+      INACTIVIDAD_MAXIMA_SEGUNDOS,
+      client
     );
 
   if (!sesion) {
@@ -265,7 +277,8 @@ export async function validarSesion(tokenSesion) {
   const actividad = await accesoRepository.actualizarActividad(
     sesion.id_sesion,
     sesion.id_usuario,
-    INACTIVIDAD_MAXIMA_SEGUNDOS
+    INACTIVIDAD_MAXIMA_SEGUNDOS,
+    client
   );
 
   // Puede haber ocurrido una revocacion concurrente.
@@ -279,7 +292,8 @@ export async function validarSesion(tokenSesion) {
     permisos =
       await accesoRepository.obtenerPermisosContexto(
         sesion.id_usuario,
-        sesion.id_usuario_rol_activo
+        sesion.id_usuario_rol_activo,
+        client
       );
   }
 
@@ -288,6 +302,18 @@ export async function validarSesion(tokenSesion) {
     ultima_actividad: actividad.ultima_actividad,
     permisos,
   };
+}
+
+export async function validarSesion(tokenSesion) {
+  const tokenHash = calcularHashToken(tokenSesion);
+
+  if (!tokenHash) {
+    return null;
+  }
+
+  return ejecutarTransaccion(async (client) => {
+    return validarSesionConCliente(tokenHash, client);
+  });
 }
 
 
@@ -304,75 +330,92 @@ export async function seleccionarContexto(
     "El ID de asignacion de rol"
   );
 
-  // Primero comprobar que la sesion siga vigente.
-  const sesion = await validarSesion(tokenSesion);
+  const tokenHash = calcularHashToken(tokenSesion);
 
-  if (!sesion) {
+  if (!tokenHash) {
     throw crearErrorServicio(
       "La sesion no es valida o ha expirado.",
       401
     );
   }
 
-  // El repositorio verifica que la asignacion pertenezca
-  // al usuario y que continue habilitada.
-  const seleccion =
-    await accesoRepository.seleccionarContexto(
-      sesion.id_sesion,
-      sesion.id_usuario,
-      idRolUsuario
+  return ejecutarTransaccion(async (client) => {
+    // Validar la sesion usando el mismo cliente transaccional.
+    const sesion = await validarSesionConCliente(
+      tokenHash,
+      client
     );
 
-  if (!seleccion) {
-    throw crearErrorServicio(
-      "El contexto solicitado no esta autorizado.",
-      403
+    if (!sesion) {
+      throw crearErrorServicio(
+        "La sesion no es valida o ha expirado.",
+        401
+      );
+    }
+
+    // El repositorio verifica que la asignacion pertenezca
+    // al usuario y que continue habilitada.
+    const seleccion =
+      await accesoRepository.seleccionarContexto(
+        sesion.id_sesion,
+        sesion.id_usuario,
+        idRolUsuario,
+        client
+      );
+
+    if (!seleccion) {
+      throw crearErrorServicio(
+        "El contexto solicitado no esta autorizado.",
+        403
+      );
+    }
+
+    // Recuperar nuevamente los contextos disponibles.
+    const contextos =
+      await accesoRepository.obtenerContextosDisponibles(
+        sesion.id_usuario,
+        client
+      );
+
+    const contextoActivo = contextos.find(
+      (contexto) =>
+        Number(contexto.id_usuario_rol) === idRolUsuario
     );
-  }
 
-  // Recuperar nuevamente los contextos disponibles.
-  const contextos =
-    await accesoRepository.obtenerContextosDisponibles(
-      sesion.id_usuario
-    );
+    if (!contextoActivo) {
+      throw crearErrorServicio(
+        "El contexto seleccionado ya no esta disponible.",
+        403
+      );
+    }
 
-  const contextoActivo = contextos.find(
-    (contexto) =>
-      Number(contexto.id_usuario_rol) === idRolUsuario
-  );
+    // Los permisos corresponden exclusivamente al contexto activo.
+    const permisos =
+      await accesoRepository.obtenerPermisosContexto(
+        sesion.id_usuario,
+        idRolUsuario,
+        client
+      );
 
-  if (!contextoActivo) {
-    throw crearErrorServicio(
-      "El contexto seleccionado ya no esta disponible.",
-      403
-    );
-  }
+    return {
+      usuario: {
+        id_usuario: sesion.id_usuario,
+        nombre_usuario: sesion.nombre_usuario,
+        correo: sesion.correo,
+      },
 
-  // Los permisos corresponden exclusivamente al contexto activo.
-  const permisos =
-    await accesoRepository.obtenerPermisosContexto(
-      sesion.id_usuario,
-      idRolUsuario
-    );
+      contextoActivo,
 
-  return {
-    usuario: {
-      id_usuario: sesion.id_usuario,
-      nombre_usuario: sesion.nombre_usuario,
-      correo: sesion.correo,
-    },
+      permisos,
 
-    contextoActivo,
-
-    permisos,
-
-    sesion: {
-      id_sesion: seleccion.id_sesion,
-      id_usuario_rol_activo:
-        seleccion.id_usuario_rol_activo,
-      ultima_actividad: seleccion.ultima_actividad,
-    },
-  };
+      sesion: {
+        id_sesion: seleccion.id_sesion,
+        id_usuario_rol_activo:
+          seleccion.id_usuario_rol_activo,
+        ultima_actividad: seleccion.ultima_actividad,
+      },
+    };
+  });
 }
 
 
@@ -387,37 +430,147 @@ export async function cerrarSesion(tokenSesion) {
     return false;
   }
 
-  // Solo se revoca una sesion que todavia sea valida.
-  const sesion =
-    await accesoRepository.buscarSesionValida(
-      tokenHash,
-      INACTIVIDAD_MAXIMA_SEGUNDOS
-    );
+  return ejecutarTransaccion(async (client) => {
+    await establecerContextoSesion(client, tokenHash);
 
-  if (!sesion) {
-    return false;
-  }
+    // Solo se revoca una sesion que todavia sea valida.
+    const sesion =
+      await accesoRepository.buscarSesionValida(
+        tokenHash,
+        INACTIVIDAD_MAXIMA_SEGUNDOS,
+        client
+      );
 
-  const revocacion =
-    await accesoRepository.revocarSesion(
-      sesion.id_sesion,
-      sesion.id_usuario
-    );
+    if (!sesion) {
+      return false;
+    }
 
-  return revocacion !== null;
+    const revocacion =
+      await accesoRepository.revocarSesion(
+        sesion.id_sesion,
+        sesion.id_usuario,
+        client
+      );
+
+    return revocacion !== null;
+  });
 }
 
 // ============================================================
 // 5. CONSULTA DE CONTEXTOS DISPONIBLES
 // ============================================================
 
-export async function listarContextosDisponibles(idUsuario) {
-  const idValidado = validarIdPositivo(
-    idUsuario,
-    "El ID del usuario"
-  );
+export async function listarContextosDisponibles(tokenSesion) {
+  const tokenHash = calcularHashToken(tokenSesion);
 
-  return accesoRepository.obtenerContextosDisponibles(
-    idValidado
-  );
+  if (!tokenHash) {
+    throw crearErrorServicio(
+      "La sesion no es valida o ha expirado.",
+      401
+    );
+  }
+
+  return ejecutarTransaccion(async (client) => {
+    await establecerContextoSesion(client, tokenHash);
+
+    // Obtener la identidad desde la sesion validada,
+    // no desde un identificador proporcionado por el cliente.
+    const sesion =
+      await accesoRepository.buscarSesionValida(
+        tokenHash,
+        INACTIVIDAD_MAXIMA_SEGUNDOS,
+        client
+      );
+
+    if (!sesion) {
+      throw crearErrorServicio(
+        "La sesion no es valida o ha expirado.",
+        401
+      );
+    }
+
+    return accesoRepository.obtenerContextosDisponibles(
+      sesion.id_usuario,
+      client
+    );
+  });
+}
+
+// ============================================================
+// 6. OPERACIONES CON SESION AUTENTICADA Y CONTEXTO TRANSACCIONAL
+// ============================================================
+
+// Ejecutar operaciones protegidas utilizando una unica conexion.
+//
+// La sesion se valida nuevamente dentro de la transaccion.
+// El mismo cliente PostgreSQL recibe el hash de sesion y se
+// entrega a todas las consultas de la operacion.
+//
+// La identidad, el contexto y los permisos provienen de PostgreSQL,
+// nunca de identificadores enviados por el navegador.
+//
+// exigirContextoActivo:
+//   true  -> exige que exista un contexto autorizado.
+//   false -> permite operaciones autenticadas sin contexto activo.
+export async function ejecutarConSesionValida(
+  tokenSesion,
+  operacion,
+  { exigirContextoActivo = true } = {}
+) {
+  if (typeof operacion !== "function") {
+    throw new TypeError(
+      "La operacion transaccional debe ser una funcion."
+    );
+  }
+
+  if (typeof exigirContextoActivo !== "boolean") {
+    throw new TypeError(
+      "La configuracion del contexto activo no es valida."
+    );
+  }
+
+  // Reutilizar el mismo algoritmo SHA-256 del modulo de acceso.
+  const tokenHash = calcularHashToken(tokenSesion);
+
+  if (!tokenHash) {
+    throw crearErrorServicio(
+      "La sesion no es valida o ha expirado.",
+      401
+    );
+  }
+
+  return ejecutarTransaccion(async (client) => {
+    // Validar sesion, actividad, cuenta, contexto y permisos
+    // utilizando la misma conexion transaccional.
+    const sesion = await validarSesionConCliente(
+      tokenHash,
+      client
+    );
+
+    if (!sesion) {
+      throw crearErrorServicio(
+        "La sesion no es valida o ha expirado.",
+        401
+      );
+    }
+
+    // Los servicios institucionales y ciudadanos protegidos
+    // requieren un contexto seleccionado y vigente.
+    if (
+      exigirContextoActivo &&
+      (
+        sesion.id_usuario_rol_activo == null ||
+        !sesion.contexto_activo
+      )
+    ) {
+      throw crearErrorServicio(
+        "Debes seleccionar un contexto de acceso.",
+        403
+      );
+    }
+
+    // El servicio recibe la identidad y los permisos vigentes
+    // junto con el mismo cliente que contiene app.session_hash.
+    return operacion(client, sesion);
+  });
 }

@@ -1,27 +1,115 @@
 import * as auditoriaRepository from "./auditoria.repository.js";
+import { ejecutarConSesionValida } from "../../acceso/acceso.service.js";
 import { crearError, tienePermiso } from "../comun/atencion.utils.js";
 
-export async function consultarAuditoria(auth, filtros = {}) {
-  const rol = auth.contexto_activo?.rol;
-  const autorizado =
-    tienePermiso(auth.permisos, "AUDITORIA_CONSULTAR") ||
-    rol === "AUDITOR" ||
-    rol === "SUPERVISOR_INSTITUCIONAL";
+// Validar los filtros de texto recibidos por query string.
+function validarFiltroTexto(valor, nombre) {
+  if (valor === undefined || valor === null) {
+    return "";
+  }
 
-  if (!autorizado) {
+  if (typeof valor !== "string") {
     throw crearError(
-      "No tienes permiso para consultar los registros de auditoria.",
-      403
+      `El filtro ${nombre} debe ser texto.`,
+      400
     );
   }
 
-  const limite = Math.min(Math.max(Number(filtros.limite) || 25, 1), 100);
-  const desplazamiento = Math.max(Number(filtros.desplazamiento) || 0, 0);
+  return valor.trim();
+}
 
-  return await auditoriaRepository.listarRegistrosAuditoria({
-    operacion: filtros.operacion || "",
-    entidadAfectada: filtros.entidad_afectada || filtros.entidad || "",
-    limite,
-    desplazamiento,
-  });
+// Validar los parametros numericos de paginacion.
+function validarEntero(valor, predeterminado, nombre) {
+  if (valor === undefined || valor === null || valor === "") {
+    return predeterminado;
+  }
+
+  const numero = Number(valor);
+
+  if (!Number.isSafeInteger(numero)) {
+    throw crearError(
+      `El parametro ${nombre} debe ser un entero valido.`,
+      400
+    );
+  }
+
+  return numero;
+}
+
+export async function consultarAuditoria(tokenSesion, filtros = {}) {
+  if (
+    filtros === null ||
+    typeof filtros !== "object" ||
+    Array.isArray(filtros)
+  ) {
+    throw crearError("Los filtros de auditoria no son validos.", 400);
+  }
+
+  const operacion = validarFiltroTexto(
+    filtros.operacion,
+    "operacion"
+  );
+
+  const entidadEntrada =
+    filtros.entidad_afectada || filtros.entidad || "";
+
+  const entidadAfectada = validarFiltroTexto(
+    entidadEntrada,
+    "entidad_afectada"
+  );
+
+  const limiteSolicitado = validarEntero(
+    filtros.limite,
+    25,
+    "limite"
+  );
+
+  const desplazamientoSolicitado = validarEntero(
+    filtros.desplazamiento,
+    0,
+    "desplazamiento"
+  );
+
+  const limite = Math.min(
+    Math.max(limiteSolicitado, 1),
+    100
+  );
+
+  const desplazamiento = Math.max(
+    desplazamientoSolicitado,
+    0
+  );
+
+  // No se concede acceso por nombre o categoria de rol.
+  // La autorizacion depende del permiso vigente de la sesion.
+  return ejecutarConSesionValida(
+    tokenSesion,
+    async (client, auth) => {
+      const contexto = auth.contexto_activo;
+
+      const esAuditorGlobal =
+        contexto?.rol === "AUDITOR" &&
+        contexto?.alcance === "GLOBAL" &&
+        contexto?.id_institucion === null &&
+        contexto?.id_unidad === null;
+
+      if (
+        !esAuditorGlobal ||
+        !tienePermiso(auth.permisos, "AUDITORIA_CONSULTAR")
+      ) {
+        throw crearError(
+          "La consulta requiere un contexto AUDITOR de alcance GLOBAL y el permiso correspondiente.",
+          403
+        );
+      }
+
+      return auditoriaRepository.listarRegistrosAuditoria({
+        operacion,
+        entidadAfectada,
+        limite,
+        desplazamiento,
+        client,
+      });
+    }
+  );
 }

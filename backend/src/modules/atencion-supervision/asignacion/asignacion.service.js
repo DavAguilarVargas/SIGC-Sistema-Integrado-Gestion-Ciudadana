@@ -1,4 +1,6 @@
 import * as asignacionRepository from "./asignacion.repository.js";
+import { ejecutarConSesionValida } from "../../acceso/acceso.service.js";
+
 import {
   crearError,
   tienePermiso,
@@ -7,7 +9,6 @@ import {
 
 const LONGITUD_MAXIMA_MOTIVO = 500;
 
-// El supervisor actua siempre dentro de una institucion (RN-05).
 function obtenerContextoInstitucional(auth) {
   const contexto = auth.contexto_activo;
 
@@ -33,20 +34,33 @@ function exigirAlgunPermisoDeAsignacion(auth) {
   }
 }
 
-export async function listarFuncionariosAsignables(auth) {
-  exigirAlgunPermisoDeAsignacion(auth);
+export async function listarFuncionariosAsignables(tokenSesion) {
+  return ejecutarConSesionValida(
+    tokenSesion,
+    async (client, auth) => {
+      exigirAlgunPermisoDeAsignacion(auth);
 
-  return await asignacionRepository.listarFuncionariosAsignables(
-    obtenerContextoInstitucional(auth)
+      const contexto = obtenerContextoInstitucional(auth);
+
+      return asignacionRepository.listarFuncionariosAsignables({
+        ...contexto,
+        client,
+      });
+    }
   );
 }
 
-export async function asignarSolicitud(auth, idSolicitud, cuerpo) {
-  const { idInstitucion, idUnidad } = obtenerContextoInstitucional(auth);
+export async function asignarSolicitud(tokenSesion, idSolicitud, cuerpo) {
+  const id = validarIdPositivo(
+    idSolicitud,
+    "El ID de solicitud"
+  );
 
-  const id = validarIdPositivo(idSolicitud, "El ID de solicitud");
-
-  if (cuerpo === null || typeof cuerpo !== "object" || Array.isArray(cuerpo)) {
+  if (
+    cuerpo === null ||
+    typeof cuerpo !== "object" ||
+    Array.isArray(cuerpo)
+  ) {
     throw crearError("El cuerpo de la solicitud no es valido.");
   }
 
@@ -71,31 +85,46 @@ export async function asignarSolicitud(auth, idSolicitud, cuerpo) {
     }
   }
 
-  // Decidir si es asignacion o reasignacion para exigir el permiso
-  // correspondiente. El repositorio lo vuelve a comprobar bajo bloqueo.
-  const activa = await asignacionRepository.obtenerAsignacionActiva(id);
-  const esReasignacion = Boolean(activa);
+  return ejecutarConSesionValida(
+    tokenSesion,
+    async (client, auth) => {
+      const { idInstitucion, idUnidad } =
+        obtenerContextoInstitucional(auth);
 
-  const permisoRequerido = esReasignacion
-    ? "SOLICITUD_REASIGNAR"
-    : "SOLICITUD_ASIGNAR";
+      const activa =
+        await asignacionRepository.obtenerAsignacionActiva(
+          id,
+          idInstitucion,
+          client
+        );
 
-  if (!tienePermiso(auth.permisos, permisoRequerido)) {
-    throw crearError(
-      esReasignacion
-        ? "No tienes permiso para reasignar solicitudes."
-        : "No tienes permiso para asignar solicitudes.",
-      403
-    );
-  }
+      const esReasignacion = Boolean(activa);
 
-  return await asignacionRepository.asignarSolicitud({
-    idSolicitud: id,
-    idFuncionarioDestino,
-    idUsuarioSupervisor: auth.id_usuario,
-    idInstitucion,
-    idUnidad,
-    esReasignacion,
-    motivo,
-  });
+      const permisoRequerido = esReasignacion
+        ? "SOLICITUD_REASIGNAR"
+        : "SOLICITUD_ASIGNAR";
+
+      if (!tienePermiso(auth.permisos, permisoRequerido)) {
+        throw crearError(
+          esReasignacion
+            ? "No tienes permiso para reasignar solicitudes."
+            : "No tienes permiso para asignar solicitudes.",
+          403
+        );
+      }
+
+      return asignacionRepository.asignarSolicitud(
+        {
+          idSolicitud: id,
+          idFuncionarioDestino,
+          idUsuarioSupervisor: auth.id_usuario,
+          idInstitucion,
+          idUnidad,
+          esReasignacion,
+          motivo,
+        },
+        client
+      );
+    }
+  );
 }

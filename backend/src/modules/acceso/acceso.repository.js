@@ -51,8 +51,8 @@ export async function buscarUsuarioPorIdentificador(identificador) {
 
 // Obtener las asignaciones de roles vigentes de una cuenta.
 // No se aceptan roles enviados por el frontend.
-export async function obtenerContextosDisponibles(idUsuario) {
-  const resultado = await pool.query(
+export async function obtenerContextosDisponibles(idUsuario, client) {
+  const resultado = await client.query(
     `
       SELECT
         ur.id_usuario_rol,
@@ -181,9 +181,10 @@ export async function obtenerContextosDisponibles(idUsuario) {
 // y que sus condiciones de vigencia sigan cumpliendose.
 export async function obtenerPermisosContexto(
   idUsuario,
-  idUsuarioRol
+  idUsuarioRol,
+  client
 ) {
-  const resultado = await pool.query(
+  const resultado = await client.query(
     `
       SELECT
         p.id_permiso,
@@ -295,8 +296,8 @@ export async function crearSesion({
   idUsuario,
   tokenHash,
   fechaExpiracion,
-}) {
-  const resultado = await pool.query(
+}, client) {
+  const resultado = await client.query(
     `
       INSERT INTO sesion_usuario (
         id_usuario,
@@ -326,9 +327,10 @@ export async function crearSesion({
 // - que la cuenta permanezca activa.
 export async function buscarSesionValida(
   tokenHash,
-  inactividadMaximaSegundos
+  inactividadMaximaSegundos,
+  client
 ) {
-  const resultado = await pool.query(
+  const resultado = await client.query(
     `
       SELECT
         s.id_sesion,
@@ -482,9 +484,10 @@ export async function buscarSesionValida(
 export async function actualizarActividad(
   idSesion,
   idUsuario,
-  inactividadMaximaSegundos
+  inactividadMaximaSegundos,
+  client
 ) {
-  const resultado = await pool.query(
+  const resultado = await client.query(
     `
       UPDATE sesion_usuario AS s
       SET ultima_actividad = CURRENT_TIMESTAMP
@@ -526,9 +529,10 @@ export async function actualizarActividad(
 export async function seleccionarContexto(
   idSesion,
   idUsuario,
-  idUsuarioRol
+  idUsuarioRol,
+  client
 ) {
-  const resultado = await pool.query(
+  const resultado = await client.query(
     `
       UPDATE sesion_usuario s
 
@@ -640,8 +644,8 @@ export async function seleccionarContexto(
 // ============================================================
 
 // Revocar una sesion especifica perteneciente a un usuario.
-export async function revocarSesion(idSesion, idUsuario) {
-  const resultado = await pool.query(
+export async function revocarSesion(idSesion, idUsuario, client) {
+  const resultado = await client.query(
     `
       UPDATE sesion_usuario
       SET fecha_revocacion = CURRENT_TIMESTAMP
@@ -661,8 +665,8 @@ export async function revocarSesion(idSesion, idUsuario) {
 
 // Revocar todas las sesiones vigentes de un usuario.
 // Util para una futura opcion de cerrar todas las sesiones.
-export async function revocarSesionesUsuario(idUsuario) {
-  const resultado = await pool.query(
+export async function revocarSesionesUsuario(idUsuario, client) {
+  const resultado = await client.query(
     `
       UPDATE sesion_usuario
       SET fecha_revocacion = CURRENT_TIMESTAMP

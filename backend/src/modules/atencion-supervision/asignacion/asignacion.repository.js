@@ -1,4 +1,3 @@
-import { pool } from "../../../config/database.js";
 import { crearError } from "../comun/atencion.utils.js";
 
 const ESTADOS_NO_ASIGNABLES = ["FINALIZADA", "RECHAZADA", "CANCELADA"];
@@ -11,6 +10,7 @@ const FUNCIONARIO_HABILITADO_SQL = `
   f.estado = 'ACTIVO'
   AND u.estado = 'ACTIVO'
   AND uo.estado = 'ACTIVA'
+  AND fu.fecha_fin IS NULL
   AND uo.id_institucion = $1
   AND ($2::int IS NULL OR fu.id_unidad = $2::int)
   AND EXISTS (
@@ -26,26 +26,48 @@ const FUNCIONARIO_HABILITADO_SQL = `
 
 // Consulta sin bloqueo: sirve para decidir si la operacion es
 // asignacion o reasignacion. Se vuelve a verificar bajo bloqueo.
-export async function obtenerAsignacionActiva(idSolicitud) {
-  const resultado = await pool.query(
+function exigirClienteTransaccional(client) {
+  if (!client || typeof client.query !== "function") {
+    throw new TypeError(
+      "La operacion requiere el cliente PostgreSQL de la transaccion."
+    );
+  }
+}
+export async function obtenerAsignacionActiva(
+  idSolicitud,
+  idInstitucion,
+  client
+) {
+  exigirClienteTransaccional(client);
+
+  const resultado = await client.query(
     `
-      SELECT id_asignacion, id_funcionario
-      FROM asignacion_solicitud
-      WHERE id_solicitud = $1
-        AND estado = 'ACTIVA';
+      SELECT
+        a.id_asignacion,
+        a.id_funcionario
+      FROM asignacion_solicitud a
+      INNER JOIN solicitud s
+        ON s.id_solicitud = a.id_solicitud
+      INNER JOIN tramite t
+        ON t.id_tramite = s.id_tramite
+      WHERE a.id_solicitud = $1
+        AND t.id_institucion = $2
+        AND a.estado = 'ACTIVA';
     `,
-    [idSolicitud]
+    [idSolicitud, idInstitucion]
   );
 
   return resultado.rows[0] || null;
 }
-
 // Funcionarios que el supervisor puede elegir, con su carga actual.
 export async function listarFuncionariosAsignables({
   idInstitucion,
   idUnidad,
+  client,
 }) {
-  const resultado = await pool.query(
+  exigirClienteTransaccional(client);
+
+  const resultado = await client.query(
     `
       SELECT
         f.id_funcionario,
@@ -87,11 +109,10 @@ export async function asignarSolicitud({
   idUnidad,
   esReasignacion,
   motivo,
-}) {
-  const client = await pool.connect();
+}, client) {
+  exigirClienteTransaccional(client);
 
   try {
-    await client.query("BEGIN");
 
     // 1. Bloquear la solicitud para serializar asignaciones concurrentes.
     //    Si no existe o es de otra institucion, se responde igual (404)
@@ -145,7 +166,7 @@ export async function asignarSolicitud({
     const destino = (
       await client.query(
         `
-          SELECT f.id_funcionario
+          SELECT f.id_funcionario, fu.id_unidad
           FROM funcionario f
           INNER JOIN usuario u
             ON u.id_usuario = f.id_usuario
@@ -214,11 +235,11 @@ export async function asignarSolicitud({
       await client.query(
         `
           INSERT INTO asignacion_solicitud
-            (id_solicitud, id_funcionario, id_supervisor)
-          VALUES ($1, $2, $3)
-          RETURNING id_asignacion, fecha_asignacion;
+            (id_solicitud, id_funcionario, id_supervisor, id_unidad)
+          VALUES ($1, $2, $3, $4)
+          RETURNING id_asignacion, id_unidad, fecha_asignacion;
         `,
-        [idSolicitud, idFuncionarioDestino, supervisor.id_funcionario]
+        [idSolicitud, idFuncionarioDestino, supervisor.id_funcionario, destino.id_unidad]
       )
     ).rows[0];
 
@@ -278,25 +299,19 @@ export async function asignarSolicitud({
       ]
     );
 
-    await client.query("COMMIT");
 
     return {
       id_asignacion: nueva.id_asignacion,
       id_solicitud: idSolicitud,
       codigo_solicitud: solicitud.codigo_solicitud,
       id_funcionario: idFuncionarioDestino,
+      id_unidad: nueva.id_unidad,
       fecha_asignacion: nueva.fecha_asignacion,
       reasignada: Boolean(activa),
       id_funcionario_anterior: activa ? activa.id_funcionario : null,
       estado_solicitud: estadoNuevo,
     };
   } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (errorRollback) {
-      console.error("Error al revertir la transaccion:", errorRollback.message);
-    }
-
     // La restriccion unica de asignacion activa protege contra carreras.
     if (error.code === "23505") {
       throw crearError(
@@ -306,7 +321,5 @@ export async function asignarSolicitud({
     }
 
     throw error;
-  } finally {
-    client.release();
   }
 }

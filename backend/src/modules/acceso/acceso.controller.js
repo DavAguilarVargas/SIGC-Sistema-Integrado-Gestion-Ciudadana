@@ -90,9 +90,7 @@ export async function obtenerSesion(req, res) {
     // Recuperar los contextos autorizados para reconstruir
     // la interfaz despues de actualizar el navegador.
     const contextos =
-      await accesoService.listarContextosDisponibles(
-        sesion.id_usuario
-      );
+      await accesoService.listarContextosDisponibles(req.tokenSesion);
 
     return res.status(200).json({
       success: true,

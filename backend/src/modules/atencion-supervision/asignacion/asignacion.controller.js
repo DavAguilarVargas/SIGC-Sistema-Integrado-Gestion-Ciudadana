@@ -7,7 +7,7 @@ const MENSAJE_ERROR = "Ocurrio un error al gestionar la asignacion.";
 export async function listarFuncionariosAsignables(req, res) {
   try {
     const data = await asignacionService.listarFuncionariosAsignables(
-      req.auth
+      req.tokenSesion
     );
 
     return res.status(200).json({ success: true, data });
@@ -20,7 +20,7 @@ export async function listarFuncionariosAsignables(req, res) {
 export async function asignarSolicitud(req, res) {
   try {
     const data = await asignacionService.asignarSolicitud(
-      req.auth,
+      req.tokenSesion,
       req.params.idSolicitud,
       req.body
     );
