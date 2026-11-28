@@ -1,9 +1,14 @@
+
 import { useCallback, useEffect, useState } from "react";
 
 import CatalogoPage from "./modules/catalogo/CatalogoPage";
 import LoginPage from "./modules/acceso/LoginPage";
 import ContextSelector from "./modules/acceso/ContextSelector";
 import InstitutionalLayout from "./layouts/InstitutionalLayout";
+import NuevaSolicitud from "./modules/ciudadano/NuevaSolicitud";
+import SeguimientoPage from "./modules/ciudadano/SeguimientoPage";
+import PanelCiudadano from "./modules/ciudadano/PanelCiudadano";
+import { listarSolicitudes } from "./modules/ciudadano/ciudadano.api";
 
 import {
   iniciarSesion as iniciarSesionApi,
@@ -11,6 +16,8 @@ import {
   seleccionarContexto as seleccionarContextoApi,
   cerrarSesion as cerrarSesionApi,
 } from "./modules/acceso/acceso.api";
+
+const ROL_CIUDADANO = "CIUDADANO";
 
 const ROLES_INSTITUCIONALES = [
   "FUNCIONARIO_INSTITUCIONAL",
@@ -28,6 +35,10 @@ const ETIQUETAS_ROLES = {
 
 function esContextoInstitucional(contexto) {
   return ROLES_INSTITUCIONALES.includes(contexto?.rol);
+}
+
+function esContextoCiudadano(contexto) {
+  return contexto?.rol === ROL_CIUDADANO;
 }
 
 function prepararUsuarioInstitucional(usuario, contexto) {
@@ -60,38 +71,6 @@ function prepararUsuarioInstitucional(usuario, contexto) {
   };
 }
 
-async function aplicarAccesoConContexto(datos, aplicarDatosSesion) {
-  const contextos = Array.isArray(datos?.contextos)
-    ? datos.contextos
-    : [];
-
-  if (!datos?.contextoActivo) {
-    const contextosInstitucionales = contextos.filter(
-      esContextoInstitucional
-    );
-
-    if (contextosInstitucionales.length === 1) {
-      const idUsuarioRol = Number(
-        contextosInstitucionales[0].id_usuario_rol
-      );
-
-      if (!Number.isSafeInteger(idUsuarioRol) || idUsuarioRol <= 0) {
-        throw new Error("El contexto institucional no tiene un identificador válido.");
-      }
-
-      const seleccion = await seleccionarContextoApi(idUsuarioRol);
-
-      aplicarDatosSesion({
-        ...seleccion,
-        contextos,
-      });
-
-      return;
-    }
-  }
-
-  aplicarDatosSesion(datos);
-}
 function App() {
   const [vista, setVista] = useState("cargando");
 
@@ -104,9 +83,18 @@ function App() {
   const [errorContexto, setErrorContexto] = useState("");
   const [errorInicial, setErrorInicial] = useState("");
 
+  const [solicitudes, setSolicitudes] = useState([]);
+
+  // Indica qué tipo de acceso está intentando realizar el usuario.
+  const [destinoAcceso, setDestinoAcceso] = useState("ciudadano");
+
+  // Conserva el trámite seleccionado antes del login.
+  const [tramiteSolicitud, setTramiteSolicitud] = useState(null);
+
+  const [codigoSeguimientoInicial, setCodigoSeguimientoInicial] =
+    useState("");
+
   // Aplicar los datos devueltos por el backend.
-  // Si la respuesta no incluye contextos, se conserva
-  // la lista que ya estaba cargada en el estado.
   const aplicarDatosSesion = useCallback((datos) => {
     if (!datos?.usuario) {
       throw new Error(
@@ -134,22 +122,103 @@ function App() {
 
     setErrorContexto("");
 
-    setVista(
-      esContextoInstitucional(contexto)
-        ? "institucional"
-        : "contextos"
-    );
+    if (esContextoInstitucional(contexto)) {
+      setVista("institucional");
+    } else if (esContextoCiudadano(contexto)) {
+      setVista("ciudadano");
+    } else {
+      setVista("contextos");
+    }
   }, []);
 
-  // Consultar la cookie de sesión al cargar o recuperar la aplicación.
+  // Seleccionar automáticamente el contexto adecuado cuando
+  // solamente existe una opción válida para el acceso solicitado.
+  const aplicarAccesoConContexto = useCallback(
+    async (datos, preferencia = null) => {
+      const contextosDisponibles = Array.isArray(datos?.contextos)
+        ? datos.contextos
+        : [];
+
+      // Si el backend ya devuelve un contexto activo, respetarlo.
+      if (datos?.contextoActivo) {
+        aplicarDatosSesion(datos);
+        return;
+      }
+
+      let contextosPreferidos = [];
+
+      if (preferencia === "ciudadano") {
+        contextosPreferidos = contextosDisponibles.filter(
+          esContextoCiudadano
+        );
+      } else if (preferencia === "institucional") {
+        contextosPreferidos = contextosDisponibles.filter(
+          esContextoInstitucional
+        );
+      } else {
+        // Al recuperar una sesión anterior, mantener el comportamiento
+        // institucional cuando existe un único contexto institucional.
+        const institucionales = contextosDisponibles.filter(
+          esContextoInstitucional
+        );
+
+        const ciudadanos = contextosDisponibles.filter(
+          esContextoCiudadano
+        );
+
+        if (institucionales.length === 1) {
+          contextosPreferidos = institucionales;
+        } else if (
+          institucionales.length === 0 &&
+          ciudadanos.length === 1
+        ) {
+          contextosPreferidos = ciudadanos;
+        }
+      }
+
+      if (contextosPreferidos.length === 1) {
+        const idUsuarioRol = Number(
+          contextosPreferidos[0].id_usuario_rol
+        );
+
+        if (
+          !Number.isSafeInteger(idUsuarioRol) ||
+          idUsuarioRol <= 0
+        ) {
+          throw new Error(
+            "El contexto seleccionado no tiene un identificador válido."
+          );
+        }
+
+        const seleccion = await seleccionarContextoApi(idUsuarioRol);
+
+        aplicarDatosSesion({
+          ...seleccion,
+          contextos: Array.isArray(seleccion?.contextos)
+            ? seleccion.contextos
+            : contextosDisponibles,
+        });
+
+        return;
+      }
+
+      // Si existen varias opciones, el usuario deberá elegir.
+      aplicarDatosSesion({
+        ...datos,
+        contextos: contextosDisponibles,
+      });
+    },
+    [aplicarDatosSesion]
+  );
+
+  // Recuperar una sesión existente.
   const recuperarSesion = useCallback(async () => {
     try {
       const datos = await consultarSesion();
 
-      await aplicarAccesoConContexto(datos, aplicarDatosSesion);
+      await aplicarAccesoConContexto(datos);
     } catch (error) {
       if (error.response?.status === 401) {
-        // No existe una sesión válida.
         setUsuario(null);
         setContextos([]);
         setContextoActivo(null);
@@ -164,7 +233,7 @@ function App() {
         setVista("error");
       }
     }
-  }, [aplicarDatosSesion]);
+  }, [aplicarAccesoConContexto]);
 
   useEffect(() => {
     let cancelado = false;
@@ -180,28 +249,70 @@ function App() {
     };
   }, [recuperarSesion]);
 
-  // El reintento manual prepara la vista antes de consultar el servidor.
+  const cargarSolicitudes = useCallback(async () => {
+    try {
+      const data = await listarSolicitudes();
+
+      const lista = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.solicitudes)
+        ? data.solicitudes
+        : [];
+
+      setSolicitudes(
+        lista.map((solicitud) => ({
+          ...solicitud,
+          nombre_tramite: solicitud.tramite,
+          codigo: solicitud.codigo_solicitud,
+          estado: solicitud.estado_actual,
+          fecha: solicitud.fecha_registro,
+      }))
+      );
+    } catch (error) {
+      console.error("Error al cargar solicitudes:", error);
+      setSolicitudes([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (vista === "ciudadano" && usuario && esContextoCiudadano(contextoActivo)) {
+      cargarSolicitudes();
+    }
+  }, [vista, usuario, contextoActivo, cargarSolicitudes]);
+
   function reintentarSesion() {
     setErrorInicial("");
     setVista("cargando");
     recuperarSesion();
   }
 
+  // Acceso institucional desde el catálogo.
   function abrirAccesoInstitucional() {
+    setDestinoAcceso("institucional");
     setErrorContexto("");
     setVista("login");
   }
 
-  // Autenticación real mediante el servicio de acceso.
+  // Acceso ciudadano.
+  function abrirAccesoCiudadano() {
+    setDestinoAcceso("ciudadano");
+    setErrorContexto("");
+    setVista("login");
+  }
+
+  // Autenticación.
   async function ingresar(credenciales) {
     setErrorContexto("");
 
     const datos = await iniciarSesionApi(credenciales);
 
-    await aplicarAccesoConContexto(datos, aplicarDatosSesion);
+    await aplicarAccesoConContexto(
+      datos,
+      destinoAcceso
+    );
   }
 
-  // Seleccionar un contexto autorizado por el backend.
+  // Activar un contexto seleccionado manualmente.
   async function activarContexto(idUsuarioRol) {
     setContextoCargando(idUsuarioRol);
     setErrorContexto("");
@@ -211,7 +322,12 @@ function App() {
         idUsuarioRol
       );
 
-      aplicarDatosSesion(datos);
+      aplicarDatosSesion({
+        ...datos,
+        contextos: Array.isArray(datos?.contextos)
+          ? datos.contextos
+          : contextos,
+      });
     } catch (error) {
       setErrorContexto(
         error.response?.data?.message ||
@@ -230,7 +346,7 @@ function App() {
     }
   }
 
-  // Cerrar la sesión también en el servidor.
+  // Cerrar sesión.
   async function salir() {
     setErrorContexto("");
 
@@ -242,7 +358,11 @@ function App() {
       setContextoActivo(null);
       setPermisos([]);
 
+      setTramiteSolicitud(null);
+      setCodigoSeguimientoInicial("");
+
       setErrorInicial("");
+      setDestinoAcceso("ciudadano");
       setVista("catalogo");
     } catch (error) {
       setErrorContexto(
@@ -252,6 +372,34 @@ function App() {
     }
   }
 
+  // El ciudadano selecciona un trámite desde el catálogo.
+  function iniciarTramite(tramite) {
+    setTramiteSolicitud(tramite);
+
+    if (esContextoCiudadano(contextoActivo)) {
+      setVista("nueva-solicitud");
+      return;
+    }
+
+    setDestinoAcceso("ciudadano");
+    setVista("login");
+  }
+
+  // Abrir el catálogo desde el panel ciudadano.
+  function abrirCatalogoCiudadano() {
+    setVista("catalogo");
+  }
+
+  // Continuar con el trámite que se había seleccionado antes del login.
+  function continuarTramitePendiente() {
+    if (tramiteSolicitud) {
+      setVista("nueva-solicitud");
+    } else {
+      setVista("catalogo");
+    }
+  }
+
+  // Pantalla de carga.
   if (vista === "cargando") {
     return (
       <main className="access-screen">
@@ -262,15 +410,14 @@ function App() {
     );
   }
 
+  // Error de conexión o recuperación de sesión.
   if (vista === "error") {
     return (
       <main className="access-screen">
         <section className="access-form-panel">
           <h1>No se pudo comprobar la sesión</h1>
 
-          <p role="alert">
-            {errorInicial}
-          </p>
+          <p role="alert">{errorInicial}</p>
 
           <button
             className="access-submit"
@@ -292,6 +439,7 @@ function App() {
     );
   }
 
+  // Login compartido.
   if (vista === "login") {
     return (
       <LoginPage
@@ -301,6 +449,7 @@ function App() {
     );
   }
 
+  // Selector de contextos.
   if (vista === "contextos" && usuario) {
     return (
       <ContextSelector
@@ -314,6 +463,7 @@ function App() {
     );
   }
 
+  // Espacio institucional.
   if (
     vista === "institucional" &&
     usuario &&
@@ -332,9 +482,82 @@ function App() {
     );
   }
 
+  // Panel principal del ciudadano.
+  if (
+    vista === "ciudadano" &&
+    usuario &&
+    esContextoCiudadano(contextoActivo)
+  ) {
+    return (
+      <PanelCiudadano
+        usuario={usuario}
+        solicitudes={solicitudes}
+        onNewTramite={abrirCatalogoCiudadano}
+        onOpenCatalogo={abrirCatalogoCiudadano}
+        onOpenSeguimiento={() => setVista("seguimiento")}
+        onContinueTramite={continuarTramitePendiente}
+        onLogout={salir}
+      />
+    );
+  }
+
+  
+
+  // Formulario de nueva solicitud.
+  if (
+    vista === "nueva-solicitud" &&
+    tramiteSolicitud &&
+    usuario &&
+    esContextoCiudadano(contextoActivo)
+  ) {
+    return (
+      <NuevaSolicitud
+        tramite={tramiteSolicitud}
+        usuario={usuario}
+        onBack={() => setVista("ciudadano")}
+        onCreated={(creada) => {
+          const codigo =
+            creada?.codigo_solicitud ||
+            creada?.solicitud?.codigo_solicitud ||
+            "";
+
+          if (codigo) {
+            setCodigoSeguimientoInicial(codigo);
+          }
+          cargarSolicitudes();
+        }}
+      />
+    );
+  }
+
+  // Seguimiento.
+  if (
+    vista === "seguimiento" &&
+    usuario &&
+    esContextoCiudadano(contextoActivo)
+  ) {
+    return (
+      <SeguimientoPage
+        codigoInicial={codigoSeguimientoInicial}
+        onBack={() => setVista("ciudadano")}
+      />
+    );
+  }
+
+  // Catálogo público.
   return (
     <CatalogoPage
       onInstitutionalAccess={abrirAccesoInstitucional}
+      onCitizenAccess={abrirAccesoCiudadano}
+      onStartTramite={iniciarTramite}
+      onOpenSeguimiento={() => {
+        if (esContextoCiudadano(contextoActivo)) {
+          setVista("seguimiento");
+        } else {
+          setDestinoAcceso("ciudadano");
+          setVista("login");
+        }
+      }}
     />
   );
 }
