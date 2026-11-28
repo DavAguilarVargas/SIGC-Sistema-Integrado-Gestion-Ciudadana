@@ -4,6 +4,7 @@ import cors from "cors";
 import { pool } from "./config/database.js";
 import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.routes.js";
 import accesoRoutes from "./modules/acceso/acceso.routes.js";
+import atencionRoutes from "./modules/atencion-supervision/atencion.routes.js";
 
 import solicitudesRoutes from "./modules/tramites-solicitudes/solicitudes/solicitudes.routes.js";
 
@@ -13,6 +14,7 @@ const app = express();
 app.use(
   cors({
     origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173",
+    credentials: true,
   })
 );
 
@@ -62,6 +64,8 @@ app.use("/api/acceso", accesoRoutes);
 // Rutas de solicitudes ciudadanas.
 app.use("/api/solicitudes", solicitudesRoutes);
 
+// Rutas de atencion y supervision institucional.
+app.use("/api/atencion", atencionRoutes);
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({

@@ -1,37 +1,135 @@
 import { useState } from "react";
+import { api } from "../../api/http";
 import "./LoginPage.css";
+
+function construirDatosUsuario(usuario, contextoActivo, permisos = []) {
+  const nombre = usuario?.nombre_usuario || usuario?.correo || "Usuario";
+  const rol = contextoActivo?.rol || "";
+  const detalleContexto = [
+    contextoActivo?.rol,
+    contextoActivo?.institucion,
+    contextoActivo?.unidad,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return {
+    id_usuario: usuario?.id_usuario,
+    nombre,
+    nombre_usuario: usuario?.nombre_usuario,
+    correo: usuario?.correo || "",
+    rol,
+    rolNombre: detalleContexto || "Contexto activo",
+    inicial: nombre.charAt(0).toUpperCase() || "U",
+    contextoActivo,
+    permisos,
+  };
+}
 
 function LoginPage({ onBack, onLogin }) {
   const [identificador, setIdentificador] = useState("");
   const [contrasena, setContrasena] = useState("");
-  const [mostrarContrasena, setMostrarContrasena] = useState(false);
-  const [cargando, setCargando] = useState(false);
+  const [mostrarPassword, setMostrarPassword] = useState(false);
+
+  const [paso, setPaso] = useState("credenciales"); // "credenciales" | "contexto"
+  const [usuarioAutenticado, setUsuarioAutenticado] = useState(null);
+  const [contextos, setContextos] = useState([]);
+  const [idUsuarioRolSeleccionado, setIdUsuarioRolSeleccionado] = useState("");
+
+  const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
 
-  async function ingresar(event) {
-    event.preventDefault();
+  async function activarContexto(idRol, usuarioBase = usuarioAutenticado) {
+    setEnviando(true);
+    setError("");
 
+    try {
+      const { data: payload } = await api.post("/acceso/contexto", {
+        idUsuarioRol: Number(idRol),
+      });
+
+      if (!payload?.success || !payload?.data) {
+        throw new Error(payload?.message || "No se pudo activar el contexto.");
+      }
+
+      const { usuario, contextoActivo, permisos } = payload.data;
+      const datosUsuario = construirDatosUsuario(
+        usuario || usuarioBase,
+        contextoActivo,
+        permisos
+      );
+
+      if (typeof onLogin === "function") {
+        await onLogin(datosUsuario);
+      }
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "No fue posible seleccionar el contexto."
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function manejarLogin(event) {
+    event.preventDefault();
     if (!identificador.trim() || !contrasena) {
       setError("Ingresa tu identificador y contraseña.");
       return;
     }
 
-    setCargando(true);
+    setEnviando(true);
     setError("");
 
     try {
-      await onLogin({
+      const { data: payload } = await api.post("/acceso/login", {
         identificador: identificador.trim(),
         contrasena,
       });
+
+      if (!payload?.success || !payload?.data) {
+        throw new Error(payload?.message || "No fue posible iniciar sesión.");
+      }
+
+      const { usuario, contextos: contextosDisponibles = [] } = payload.data;
+
+      if (contextosDisponibles.length === 0) {
+        throw new Error("La cuenta no tiene contextos activos.");
+      }
+
+      if (contextosDisponibles.length === 1) {
+        const unico = contextosDisponibles[0];
+        setUsuarioAutenticado(usuario);
+        setContextos(contextosDisponibles);
+        setIdUsuarioRolSeleccionado(String(unico.id_usuario_rol));
+        await activarContexto(unico.id_usuario_rol, usuario);
+        return;
+      }
+
+      setUsuarioAutenticado(usuario);
+      setContextos(contextosDisponibles);
+      setIdUsuarioRolSeleccionado(String(contextosDisponibles[0].id_usuario_rol));
+      setPaso("contexto");
     } catch (err) {
       setError(
-        err.response?.data?.message ||
-          "No fue posible iniciar sesión. Verifica tu conexión e inténtalo nuevamente."
+        err?.response?.data?.message ||
+          err?.message ||
+          "Credenciales incorrectas o cuenta no habilitada."
       );
     } finally {
-      setCargando(false);
+      setEnviando(false);
     }
+  }
+
+  async function manejarConfirmarContexto(event) {
+    event.preventDefault();
+    if (!idUsuarioRolSeleccionado) {
+      setError("Selecciona un contexto para continuar.");
+      return;
+    }
+    await activarContexto(idUsuarioRolSeleccionado);
   }
 
   return (
@@ -52,9 +150,7 @@ function LoginPage({ onBack, onLogin }) {
             </span>
           </button>
 
-          <span className="access-header__label">
-            Plataforma institucional
-          </span>
+          <span className="access-header__label">Plataforma institucional</span>
         </header>
 
         <section className="access-layout">
@@ -62,9 +158,7 @@ function LoginPage({ onBack, onLogin }) {
             <div className="access-intro__decoration access-intro__decoration--one" />
             <div className="access-intro__decoration access-intro__decoration--two" />
 
-            <span className="access-eyebrow">
-              ACCESO INSTITUCIONAL
-            </span>
+            <span className="access-eyebrow">ACCESO INSTITUCIONAL</span>
 
             <h1>
               Una gestión pública
@@ -73,8 +167,8 @@ function LoginPage({ onBack, onLogin }) {
             </h1>
 
             <p className="access-intro__description">
-              Accede a las funciones institucionales que han sido
-              autorizadas para tu cuenta y contexto de trabajo.
+              Accede a las funciones institucionales que han sido autorizadas
+              para tu cuenta y contexto de trabajo.
             </p>
 
             <div className="access-intro__features">
@@ -109,98 +203,186 @@ function LoginPage({ onBack, onLogin }) {
           </div>
 
           <div className="access-form-panel">
-            <div className="access-form-heading">
-              <span className="access-form-heading__eyebrow">
-                IDENTIFICACIÓN DE USUARIO
-              </span>
+            {paso === "credenciales" ? (
+              <>
+                <div className="access-form-heading">
+                  <span className="access-form-heading__eyebrow">
+                    ACCESO AL SISTEMA
+                  </span>
+                  <h2>Iniciar sesión</h2>
+                  <p>
+                    Ingresa tu usuario o correo y contraseña registrados en el
+                    sistema.
+                  </p>
+                </div>
 
-              <h2>Bienvenido</h2>
+                <form className="access-form" onSubmit={manejarLogin}>
+                  <label className="access-field">
+                    <span>Usuario o correo electrónico</span>
+                    <input
+                      type="text"
+                      value={identificador}
+                      onChange={(event) => setIdentificador(event.target.value)}
+                      placeholder="Ej. funcionario o correo@institucion.gob"
+                      autoComplete="username"
+                      maxLength={120}
+                      disabled={enviando}
+                      required
+                    />
+                  </label>
 
-              <p>
-                Introduce tus credenciales para consultar los accesos
-                habilitados para tu cuenta.
-              </p>
-            </div>
+                  <label className="access-field">
+                    <span>Contraseña</span>
 
-            <form className="access-form" onSubmit={ingresar}>
-              <label className="access-field">
-                <span>Usuario o correo electrónico</span>
+                    <span className="access-password">
+                      <input
+                        type={mostrarPassword ? "text" : "password"}
+                        value={contrasena}
+                        onChange={(event) => setContrasena(event.target.value)}
+                        placeholder="Ingresa tu contraseña"
+                        autoComplete="current-password"
+                        disabled={enviando}
+                        required
+                      />
 
-                <input
-                  type="text"
-                  value={identificador}
-                  onChange={(event) => setIdentificador(event.target.value)}
-                  placeholder="Ingresa tu usuario o correo"
-                  autoComplete="username"
-                  maxLength={120}
-                  required
-                  disabled={cargando}
-                />
-              </label>
+                      <button
+                        type="button"
+                        onClick={() => setMostrarPassword((actual) => !actual)}
+                        aria-label={
+                          mostrarPassword
+                            ? "Ocultar contraseña"
+                            : "Mostrar contraseña"
+                        }
+                        disabled={enviando}
+                      >
+                        {mostrarPassword ? "Ocultar" : "Mostrar"}
+                      </button>
+                    </span>
+                  </label>
 
-              <label className="access-field">
-                <span>Contraseña</span>
+                  {error && (
+                    <div className="access-alert" role="alert">
+                      {error}
+                    </div>
+                  )}
 
-                <span className="access-password">
-                  <input
-                    type={mostrarContrasena ? "text" : "password"}
-                    value={contrasena}
-                    onChange={(event) => setContrasena(event.target.value)}
-                    placeholder="Ingresa tu contraseña"
-                    autoComplete="current-password"
-                    required
-                    disabled={cargando}
-                  />
+                  <button
+                    className="access-submit"
+                    type="submit"
+                    disabled={enviando}
+                  >
+                    {enviando ? "Verificando..." : "Continuar"}
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </form>
+
+                <div className="access-demo-notice">
+                  <span aria-hidden="true">ⓘ</span>
+                  <p>
+                    <strong>Acceso protegido.</strong> Las credenciales se
+                    verifican en el servidor. Los contextos y permisos
+                    disponibles son determinados por el SIGC.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="access-form-heading">
+                  <span className="access-form-heading__eyebrow">
+                    CONTEXTO OPERATIVO
+                  </span>
+                  <h2>Selecciona tu contexto</h2>
+                  <p>
+                    Sesión iniciada como{" "}
+                    <strong>
+                      {usuarioAutenticado?.nombre_usuario ||
+                        usuarioAutenticado?.correo}
+                    </strong>
+                    . Elige el rol y alcance para trabajar.
+                  </p>
+                </div>
+
+                <form
+                  className="access-form"
+                  onSubmit={manejarConfirmarContexto}
+                >
+                  <fieldset className="access-profiles">
+                    <legend>Contextos disponibles</legend>
+
+                    <div className="access-profiles__grid">
+                      {contextos.map((ctx) => {
+                        const valor = String(ctx.id_usuario_rol);
+                        const activo = idUsuarioRolSeleccionado === valor;
+                        const subtitulo = [
+                          ctx.alcance,
+                          ctx.institucion,
+                          ctx.unidad,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+
+                        return (
+                          <button
+                            key={ctx.id_usuario_rol}
+                            type="button"
+                            className={`access-profile ${
+                              activo ? "access-profile--active" : ""
+                            }`}
+                            onClick={() => setIdUsuarioRolSeleccionado(valor)}
+                            aria-pressed={activo}
+                            disabled={enviando}
+                          >
+                            <span className="access-profile__initial">
+                              {(ctx.rol || "C").charAt(0).toUpperCase()}
+                            </span>
+
+                            <span className="access-profile__content">
+                              <strong>{ctx.rol}</strong>
+                              <small>{subtitulo || "Contexto autorizado"}</small>
+                            </span>
+
+                            <span className="access-profile__indicator" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  {error && (
+                    <div className="access-alert" role="alert">
+                      {error}
+                    </div>
+                  )}
+
+                  <button
+                    className="access-submit"
+                    type="submit"
+                    disabled={enviando}
+                  >
+                    {enviando ? "Activando..." : "Ingresar a la plataforma"}
+                    <span aria-hidden="true">→</span>
+                  </button>
 
                   <button
                     type="button"
-                    onClick={() =>
-                      setMostrarContrasena((actual) => !actual)
-                    }
-                    aria-label={
-                      mostrarContrasena
-                        ? "Ocultar contraseña"
-                        : "Mostrar contraseña"
-                    }
-                    disabled={cargando}
+                    className="access-back"
+                    onClick={() => {
+                      setPaso("credenciales");
+                      setError("");
+                    }}
+                    disabled={enviando}
                   >
-                    {mostrarContrasena ? "Ocultar" : "Mostrar"}
+                    ← Cambiar de cuenta
                   </button>
-                </span>
-              </label>
-
-              {error && (
-                <div className="access-alert" role="alert">
-                  {error}
-                </div>
-              )}
-
-              <button
-                className="access-submit"
-                type="submit"
-                disabled={cargando}
-              >
-                {cargando ? "Verificando credenciales..." : "Ingresar a la plataforma"}
-                <span aria-hidden="true">→</span>
-              </button>
-            </form>
-
-            <div className="access-demo-notice">
-              <span aria-hidden="true">ⓘ</span>
-
-              <p>
-                <strong>Acceso protegido.</strong>
-                Las credenciales se verifican en el servidor.
-                Los contextos y permisos disponibles son determinados
-                por el SIGC.
-              </p>
-            </div>
+                </form>
+              </>
+            )}
 
             <button
               className="access-back"
               type="button"
               onClick={onBack}
-              disabled={cargando}
+              disabled={enviando}
             >
               ← Volver al portal ciudadano
             </button>
@@ -208,7 +390,7 @@ function LoginPage({ onBack, onLogin }) {
         </section>
 
         <footer className="access-footer">
-          <span>PROTOTIPO ACADÉMICO · VERSIÓN DE DESARROLLO</span>
+          <span>SIGC · PLATAFORMA INSTITUCIONAL</span>
           <span>SIGC © 2026</span>
         </footer>
       </div>
