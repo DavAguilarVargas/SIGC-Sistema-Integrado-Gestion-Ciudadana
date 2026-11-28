@@ -301,13 +301,29 @@ function App() {
   }
 
   // Autenticación.
-  async function ingresar(credenciales) {
+  // Autenticación.
+  async function ingresar(datosOcredenciales) {
     setErrorContexto("");
 
-    const datos = await iniciarSesionApi(credenciales);
+    const esUsuarioYaAutenticado =
+      datosOcredenciales &&
+      typeof datosOcredenciales === "object" &&
+      !("identificador" in datosOcredenciales) &&
+      ("id_usuario" in datosOcredenciales ||
+        "contextoActivo" in datosOcredenciales);
+
+    const datosNormalizados = esUsuarioYaAutenticado
+      ? {
+          usuario: datosOcredenciales,
+          contextoActivo: datosOcredenciales.contextoActivo || null,
+          permisos: Array.isArray(datosOcredenciales.permisos)
+            ? datosOcredenciales.permisos
+            : [],
+        }
+      : await iniciarSesionApi(datosOcredenciales);
 
     await aplicarAccesoConContexto(
-      datos,
+      datosNormalizados,
       destinoAcceso
     );
   }
