@@ -494,6 +494,7 @@ function App() {
         solicitudes={solicitudes}
         onNewTramite={abrirCatalogoCiudadano}
         onOpenCatalogo={abrirCatalogoCiudadano}
+        onOpenSeguimiento={() => setVista("seguimiento")}
         onContinueTramite={continuarTramitePendiente}
         onLogout={salir}
       />

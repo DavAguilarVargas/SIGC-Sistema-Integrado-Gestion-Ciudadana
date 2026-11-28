@@ -16,6 +16,7 @@ function PanelCiudadano({
   solicitudes = [],
   onNewTramite,
   onOpenCatalogo,
+  onOpenSeguimiento,
   onContinueTramite,
   onLogout,
 }) {
@@ -38,7 +39,7 @@ function PanelCiudadano({
   const solicitudesRecientes = solicitudes.slice(0, 5);
 
   function abrirSeguimiento() {
-    setSeccion("seguimiento");
+    onOpenSeguimiento?.();
   }
 
   function buscarSeguimiento(event) {

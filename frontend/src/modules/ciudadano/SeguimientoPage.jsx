@@ -69,6 +69,28 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
 
   const [recarga, setRecarga] = useState(0);
 
+  function buscarSolicitud(event) {
+    event.preventDefault();
+
+    const codigo = busqueda.trim().toLowerCase();
+
+    if (!codigo) return;
+
+    const encontrada = solicitudes.find(
+        (sol) =>
+        String(sol.codigo_solicitud || "").toLowerCase() === codigo
+    );
+
+    if (encontrada) {
+        setSolicitudSeleccionadaId(
+        encontrada.id_solicitud ?? encontrada.id
+        );
+        setErrorDetalle("");
+    } else {
+        setErrorDetalle("No encontramos una solicitud con ese código.");
+    }
+    }
+
   const cargarListado = useCallback(async () => {
     setCargandoLista(true);
     setErrorLista("");
@@ -228,7 +250,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
             style={{ marginTop: 0 }}
             onClick={onBack}
           >
-            Volver al catálogo
+            Volver al panel ciudadano
           </button>
         </div>
       </header>
@@ -251,7 +273,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
 
           <form
             className="search-panel"
-            onSubmit={(e) => e.preventDefault()}
+            onSubmit={buscarSolicitud}
             style={{ marginBottom: "24px" }}
           >
             <label className="search-field">
