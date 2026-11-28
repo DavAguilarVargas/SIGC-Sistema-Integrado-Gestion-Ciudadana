@@ -117,7 +117,7 @@ function nombreMecanismo(nombre) {
   return nombres[nombre] || nombre;
 }
 
-function CatalogoPage({ onInstitutionalAccess }) {
+function CatalogoPage({ onInstitutionalAccess, onStartTramite, onOpenSeguimiento, }) {
   const [instituciones, setInstituciones] = useState([]);
   const [institucionesLoading, setInstitucionesLoading] = useState(true);
   const [institucionesError, setInstitucionesError] = useState("");
@@ -311,6 +311,18 @@ function CatalogoPage({ onInstitutionalAccess }) {
             <a className="main-nav__link main-nav__link--active" href="#catalogo">
               Trámites
             </a>
+            {onOpenSeguimiento && (
+              <a
+                className="main-nav__link"
+                href="#mis-solicitudes"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpenSeguimiento();
+                }}
+              >
+                Mis solicitudes
+              </a>
+            )}
             <a className="main-nav__link" href="#orientacion">
               Cómo funciona
             </a>
@@ -867,6 +879,21 @@ function CatalogoPage({ onInstitutionalAccess }) {
               >
                 Cerrar información
               </button>
+
+              {onStartTramite && !detalleLoading && !detalleError && tramiteSeleccionado && (
+                <button
+                  type="button"
+                  className="search-button"
+                  onClick={() => {
+                    const tramiteActual = tramiteSeleccionado;
+                    setTramiteSeleccionado(null);
+                    onStartTramite(tramiteActual);
+                  }}
+                >
+                  <span>Iniciar solicitud</span>
+                  <Icon name="arrow" size={17} />
+                </button>
+              )}
             </div>
           </section>
         </div>
