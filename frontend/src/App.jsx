@@ -301,15 +301,12 @@ function App() {
   }
 
   // Autenticación.
-  async function ingresar(credenciales) {
+  async function ingresar() {
     setErrorContexto("");
 
-    const datos = await iniciarSesionApi(credenciales);
-
-    await aplicarAccesoConContexto(
-      datos,
-      destinoAcceso
-    );
+    // LoginPage ya inició sesión y activó el contexto: la cookie existe.
+    const datos = await consultarSesion();
+    await aplicarAccesoConContexto(datos);
   }
 
   // Activar un contexto seleccionado manualmente.
