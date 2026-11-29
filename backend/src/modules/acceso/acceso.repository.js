@@ -2,6 +2,35 @@
 // 6. REGISTRO CIUDADANO (SEGIP) Y HOMOLOGACION CIUDADANIA DIGITAL
 // ============================================================
 
+export async function buscarUsuarioPorIdentificador(identificador, client = pool) {
+  const resultado = await client.query(
+    `
+      SELECT
+        u.id_usuario,
+        u.nombre_usuario,
+        u.correo,
+        u.clave_hash,
+        u.estado,
+        EXISTS (
+          SELECT 1
+          FROM ciudadano c
+          WHERE c.id_usuario = u.id_usuario
+        ) AS tiene_perfil_ciudadano,
+        EXISTS (
+          SELECT 1
+          FROM funcionario f
+          WHERE f.id_usuario = u.id_usuario
+        ) AS tiene_perfil_funcionario
+      FROM usuario u
+      WHERE LOWER(TRIM(u.nombre_usuario)) = LOWER(TRIM($1))
+         OR LOWER(TRIM(u.correo)) = LOWER(TRIM($1))
+      LIMIT 1;
+    `,
+    [identificador]
+  );
+
+  return resultado.rows[0] || null;
+}
 export async function buscarCiudadanoPorDocumento(numeroDocumento, client = pool) {
   const resultado = await client.query(
     `
