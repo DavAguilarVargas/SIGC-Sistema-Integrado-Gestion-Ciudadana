@@ -2,6 +2,233 @@
 // 6. REGISTRO CIUDADANO (SEGIP) Y HOMOLOGACION CIUDADANIA DIGITAL
 // ============================================================
 import { pool } from "../../config/database.js";
+
+export async function crearSesion(
+  { idUsuario, tokenHash, fechaExpiracion },
+  client = pool
+) {
+  const resultado = await client.query(
+    `
+      INSERT INTO sesion_usuario (
+        id_usuario,
+        token_hash,
+        fecha_expiracion
+      )
+      VALUES ($1, $2, $3)
+      RETURNING
+        id_sesion,
+        id_usuario,
+        id_usuario_rol_activo,
+        fecha_creacion,
+        fecha_expiracion,
+        ultima_actividad,
+        fecha_revocacion;
+    `,
+    [idUsuario, tokenHash, fechaExpiracion]
+  );
+
+  return resultado.rows[0];
+}
+
+export async function buscarSesionValida(
+  tokenHash,
+  inactividadMaximaSegundos,
+  client = pool
+) {
+  const resultado = await client.query(
+    `
+      SELECT
+        s.id_sesion,
+        s.id_usuario,
+        s.id_usuario_rol_activo,
+        s.fecha_creacion,
+        s.fecha_expiracion,
+        s.ultima_actividad,
+        s.fecha_revocacion,
+        u.nombre_usuario,
+        u.correo,
+        u.estado AS estado_usuario,
+        CASE
+          WHEN s.id_usuario_rol_activo IS NOT NULL THEN json_build_object(
+            'id_usuario_rol', ur.id_usuario_rol,
+            'id_rol', ur.id_rol,
+            'rol', r.nombre,
+            'alcance', ur.alcance,
+            'id_institucion', ur.id_institucion,
+            'institucion', i.nombre,
+            'sigla_institucion', i.sigla,
+            'id_unidad', ur.id_unidad,
+            'unidad', uo.nombre
+          )
+          ELSE NULL
+        END AS contexto_activo
+      FROM sesion_usuario s
+      INNER JOIN usuario u
+        ON u.id_usuario = s.id_usuario
+      LEFT JOIN usuario_rol ur
+        ON ur.id_usuario_rol = s.id_usuario_rol_activo
+       AND ur.id_usuario = s.id_usuario
+       AND ur.estado = 'ACTIVO'
+       AND (ur.fecha_fin IS NULL OR ur.fecha_fin > CURRENT_TIMESTAMP)
+      LEFT JOIN rol r
+        ON r.id_rol = ur.id_rol
+      LEFT JOIN institucion i
+        ON i.id_institucion = ur.id_institucion
+      LEFT JOIN unidad_organizativa uo
+        ON uo.id_unidad = ur.id_unidad
+      WHERE s.token_hash = $1
+        AND u.estado = 'ACTIVO'
+        AND s.fecha_revocacion IS NULL
+        AND s.fecha_expiracion > CURRENT_TIMESTAMP
+        AND EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - s.ultima_actividad)) <= $2
+      LIMIT 1;
+    `,
+    [tokenHash, inactividadMaximaSegundos]
+  );
+
+  return resultado.rows[0] || null;
+}
+
+export async function actualizarActividad(
+  idSesion,
+  idUsuario,
+  inactividadMaximaSegundos,
+  client = pool
+) {
+  const resultado = await client.query(
+    `
+      UPDATE sesion_usuario
+      SET ultima_actividad = CURRENT_TIMESTAMP
+      WHERE id_sesion = $1
+        AND id_usuario = $2
+        AND fecha_revocacion IS NULL
+        AND fecha_expiracion > CURRENT_TIMESTAMP
+        AND EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - ultima_actividad)) <= $3
+      RETURNING
+        id_sesion,
+        ultima_actividad;
+    `,
+    [idSesion, idUsuario, inactividadMaximaSegundos]
+  );
+
+  return resultado.rows[0] || null;
+}
+
+export async function obtenerContextosDisponibles(idUsuario, client = pool) {
+  const resultado = await client.query(
+    `
+      SELECT
+        ur.id_usuario_rol,
+        ur.id_rol,
+        r.nombre AS rol,
+        r.descripcion AS descripcion_rol,
+        ur.alcance,
+        ur.id_institucion,
+        i.nombre AS institucion,
+        i.sigla AS sigla_institucion,
+        ur.id_unidad,
+        uo.nombre AS unidad,
+        EXISTS (
+          SELECT 1
+          FROM funcionario f
+          WHERE f.id_usuario = ur.id_usuario
+            AND f.estado = 'ACTIVO'
+        ) AS tiene_perfil_funcionario
+      FROM usuario_rol ur
+      INNER JOIN rol r
+        ON r.id_rol = ur.id_rol
+      LEFT JOIN institucion i
+        ON i.id_institucion = ur.id_institucion
+      LEFT JOIN unidad_organizativa uo
+        ON uo.id_unidad = ur.id_unidad
+      WHERE ur.id_usuario = $1
+        AND ur.estado = 'ACTIVO'
+        AND (ur.fecha_fin IS NULL OR ur.fecha_fin > CURRENT_TIMESTAMP)
+      ORDER BY ur.id_usuario_rol ASC;
+    `,
+    [idUsuario]
+  );
+
+  return resultado.rows;
+}
+
+export async function obtenerPermisosContexto(
+  idUsuario,
+  idUsuarioRol,
+  client = pool
+) {
+  const resultado = await client.query(
+    `
+      SELECT DISTINCT
+        p.id_permiso,
+        p.nombre,
+        p.descripcion
+      FROM usuario_rol ur
+      INNER JOIN rol_permiso rp
+        ON rp.id_rol = ur.id_rol
+      INNER JOIN permiso p
+        ON p.id_permiso = rp.id_permiso
+      WHERE ur.id_usuario = $1
+        AND ur.id_usuario_rol = $2
+        AND ur.estado = 'ACTIVO'
+        AND (ur.fecha_fin IS NULL OR ur.fecha_fin > CURRENT_TIMESTAMP)
+      ORDER BY p.nombre ASC;
+    `,
+    [idUsuario, idUsuarioRol]
+  );
+
+  return resultado.rows;
+}
+
+export async function seleccionarContexto(
+  idSesion,
+  idUsuario,
+  idUsuarioRol,
+  client = pool
+) {
+  const resultado = await client.query(
+    `
+      UPDATE sesion_usuario s
+      SET
+        id_usuario_rol_activo = ur.id_usuario_rol,
+        ultima_actividad = CURRENT_TIMESTAMP
+      FROM usuario_rol ur
+      WHERE s.id_sesion = $1
+        AND s.id_usuario = $2
+        AND s.fecha_revocacion IS NULL
+        AND s.fecha_expiracion > CURRENT_TIMESTAMP
+        AND ur.id_usuario_rol = $3
+        AND ur.id_usuario = $2
+        AND ur.estado = 'ACTIVO'
+        AND (ur.fecha_fin IS NULL OR ur.fecha_fin > CURRENT_TIMESTAMP)
+      RETURNING
+        s.id_sesion,
+        s.id_usuario_rol_activo,
+        s.ultima_actividad;
+    `,
+    [idSesion, idUsuario, idUsuarioRol]
+  );
+
+  return resultado.rows[0] || null;
+}
+
+export async function revocarSesion(idSesion, idUsuario, client = pool) {
+  const resultado = await client.query(
+    `
+      UPDATE sesion_usuario
+      SET fecha_revocacion = CURRENT_TIMESTAMP
+      WHERE id_sesion = $1
+        AND id_usuario = $2
+        AND fecha_revocacion IS NULL
+      RETURNING
+        id_sesion,
+        fecha_revocacion;
+    `,
+    [idSesion, idUsuario]
+  );
+
+  return resultado.rows[0] || null;
+}
 export async function buscarUsuarioPorIdentificador(identificador, client = pool) {
   const resultado = await client.query(
     `
