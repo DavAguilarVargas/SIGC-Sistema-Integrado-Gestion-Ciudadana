@@ -194,3 +194,62 @@ export async function cerrarSesion(req, res) {
     );
   }
 }
+// POST: registro ciudadano con contrastacion SEGIP (CU-02).
+export async function registrarCiudadano(req, res) {
+  try {
+    const resultado = await accesoService.registrarCiudadano(req.body);
+    const { tokenSesion, ...datosPublicos } = resultado;
+
+    const fechaExpiracionCookie = new Date(
+      datosPublicos.sesion.fecha_expiracion
+    );
+
+    res.cookie(NOMBRE_COOKIE_SESION, tokenSesion, {
+      ...OPCIONES_COOKIE_SESION,
+      expires: fechaExpiracionCookie,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Identidad verificada con SEGIP y cuenta registrada correctamente.",
+      data: datosPublicos,
+    });
+  } catch (error) {
+    return responderError(
+      res,
+      error,
+      "No fue posible completar el registro ciudadano."
+    );
+  }
+}
+
+// POST: autenticacion alternativa mediante Ciudadania Digital (CU-04).
+export async function iniciarSesionCiudadaniaDigital(req, res) {
+  try {
+    const resultado =
+      await accesoService.iniciarSesionCiudadaniaDigital(req.body);
+
+    const { tokenSesion, ...datosPublicos } = resultado;
+
+    const fechaExpiracionCookie = new Date(
+      datosPublicos.sesion.fecha_expiracion
+    );
+
+    res.cookie(NOMBRE_COOKIE_SESION, tokenSesion, {
+      ...OPCIONES_COOKIE_SESION,
+      expires: fechaExpiracionCookie,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Autenticacion con Ciudadania Digital exitosa.",
+      data: datosPublicos,
+    });
+  } catch (error) {
+    return responderError(
+      res,
+      error,
+      "No fue posible autenticar con Ciudadania Digital."
+    );
+  }
+}

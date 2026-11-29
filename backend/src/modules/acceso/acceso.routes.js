@@ -9,22 +9,23 @@ import {
 
 const router = Router();
 
-// Inicio de sesion.
+// Inicio de sesion con credenciales SIGC (CU-03).
+router.post("/login", validarOrigen, accesoController.iniciarSesion);
+
+// Registro ciudadano con contrastacion SEGIP (CU-02).
+router.post("/registro", validarOrigen, accesoController.registrarCiudadano);
+
+// Autenticacion mediante Ciudadania Digital y homologacion por CI (CU-04).
 router.post(
-  "/login",
+  "/ciudadania-digital",
   validarOrigen,
-  accesoController.iniciarSesion
+  accesoController.iniciarSesionCiudadaniaDigital
 );
 
 // Consultar sesion y contexto activo.
-router.get(
-  "/sesion",
-  autenticarSesion,
-  accesoController.obtenerSesion
-);
+router.get("/sesion", autenticarSesion, accesoController.obtenerSesion);
 
 // Seleccionar un contexto.
-// El servicio valida la sesion antes de cambiar el contexto.
 router.post(
   "/contexto",
   validarOrigen,
@@ -32,10 +33,6 @@ router.post(
 );
 
 // Cerrar sesion.
-router.post(
-  "/logout",
-  validarOrigen,
-  accesoController.cerrarSesion
-);
+router.post("/logout", validarOrigen, accesoController.cerrarSesion);
 
 export default router;

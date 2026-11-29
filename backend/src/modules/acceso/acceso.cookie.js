@@ -1,9 +1,11 @@
 export const NOMBRE_COOKIE_SESION = "sigc_session";
 
+const ES_PRODUCCION = process.env.NODE_ENV === "production";
+
 export const OPCIONES_COOKIE_SESION = Object.freeze({
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
+  secure: ES_PRODUCCION,
+  sameSite: ES_PRODUCCION ? "none" : "lax",
   path: "/",
 });
 

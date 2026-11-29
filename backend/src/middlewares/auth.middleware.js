@@ -6,16 +6,32 @@ import {
   extraerTokenSesion,
 } from "../modules/acceso/acceso.cookie.js";
 
-// Validar el origen de las solicitudes que modifican estado.
-// Se utiliza el mismo origen configurado para el frontend.
-const ORIGEN_FRONTEND = new URL(
-  process.env.FRONTEND_ORIGIN || "http://localhost:5173"
-).origin;
+function obtenerOrigenesPermitidos() {
+  const crudo = process.env.FRONTEND_ORIGIN || "http://localhost:5173";
+  return crudo
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => new URL(item).origin);
+}
+
+const ORIGENES_PERMITIDOS = new Set(obtenerOrigenesPermitidos());
+
+export function esOrigenAutorizado(origen) {
+  if (!origen || typeof origen !== "string") {
+    return false;
+  }
+  try {
+    return ORIGENES_PERMITIDOS.has(new URL(origen).origin);
+  } catch {
+    return false;
+  }
+}
 
 export function validarOrigen(req, res, next) {
   const origen = req.get("origin");
 
-  if (!origen || origen !== ORIGEN_FRONTEND) {
+  if (!esOrigenAutorizado(origen)) {
     return res.status(403).json({
       success: false,
       message: "Origen de solicitud no autorizado.",
@@ -27,15 +43,10 @@ export function validarOrigen(req, res, next) {
 
 // Comprobar la cookie y validar la sesion en PostgreSQL.
 export async function autenticarSesion(req, res, next) {
-  const tokenSesion = extraerTokenSesion(
-    req.headers.cookie
-  );
+  const tokenSesion = extraerTokenSesion(req.headers.cookie);
 
   if (!tokenSesion) {
-    res.clearCookie(
-      NOMBRE_COOKIE_SESION,
-      OPCIONES_COOKIE_SESION
-    );
+    res.clearCookie(NOMBRE_COOKIE_SESION, OPCIONES_COOKIE_SESION);
 
     return res.status(401).json({
       success: false,
@@ -47,10 +58,7 @@ export async function autenticarSesion(req, res, next) {
     const sesion = await validarSesion(tokenSesion);
 
     if (!sesion) {
-      res.clearCookie(
-        NOMBRE_COOKIE_SESION,
-        OPCIONES_COOKIE_SESION
-      );
+      res.clearCookie(NOMBRE_COOKIE_SESION, OPCIONES_COOKIE_SESION);
 
       return res.status(401).json({
         success: false,
@@ -62,12 +70,8 @@ export async function autenticarSesion(req, res, next) {
     req.tokenSesion = tokenSesion;
 
     return next();
-
   } catch (error) {
-    console.error(
-      "Error al autenticar la sesion:",
-      error.message
-    );
+    console.error("Error al autenticar la sesion:", error.message);
 
     return res.status(500).json({
       success: false,
@@ -79,13 +83,8 @@ export async function autenticarSesion(req, res, next) {
 // Verificar que exista un contexto activo y que tenga
 // el permiso solicitado.
 export function autorizarPermiso(nombrePermiso) {
-  if (
-    typeof nombrePermiso !== "string" ||
-    nombrePermiso.trim() === ""
-  ) {
-    throw new Error(
-      "El nombre del permiso debe ser un texto valido."
-    );
+  if (typeof nombrePermiso !== "string" || nombrePermiso.trim() === "") {
+    throw new Error("El nombre del permiso debe ser un texto valido.");
   }
 
   return function (req, res, next) {

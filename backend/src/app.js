@@ -2,23 +2,33 @@
 import express from "express";
 import cors from "cors";
 import { pool } from "./config/database.js";
+import { esOrigenAutorizado } from "./middlewares/auth.middleware.js";
 import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.routes.js";
 import accesoRoutes from "./modules/acceso/acceso.routes.js";
 import atencionRoutes from "./modules/atencion-supervision/atencion.routes.js";
-
 import solicitudesRoutes from "./modules/tramites-solicitudes/solicitudes/solicitudes.routes.js";
 
 const app = express();
 
-// Configuración de middleware.
+// Necesario detrás del proxy inverso de Render para cookies Secure
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173",
+    origin(origin, callback) {
+      // Permitir herramientas sin cabecera Origin (healthchecks) o orígenes autorizados
+      if (!origin || esOrigenAutorizado(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origen CORS no permitido."));
+    },
     credentials: true,
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 // Comprobar el funcionamiento general de la API.
 app.get("/api/health", (req, res) => {
@@ -44,7 +54,6 @@ app.get("/api/health/db", async (req, res) => {
       database: resultado.rows[0].database,
       serverTime: resultado.rows[0].server_time,
     });
-
   } catch (error) {
     console.error("Error al consultar PostgreSQL:", error.message);
 
@@ -66,6 +75,7 @@ app.use("/api/solicitudes", solicitudesRoutes);
 
 // Rutas de atencion y supervision institucional.
 app.use("/api/atencion", atencionRoutes);
+
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({

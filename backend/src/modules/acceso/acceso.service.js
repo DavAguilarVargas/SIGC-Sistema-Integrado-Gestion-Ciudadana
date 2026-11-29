@@ -7,7 +7,10 @@ import {
   ejecutarTransaccion,
   establecerContextoSesion,
 } from "../../config/database.transaction.js";
-
+import {
+  verificarIdentidadSegip,
+  validarCredencialCiudadaniaDigital,
+} from "./identidad.simulador.js";
 // ============================================================
 // CONFIGURACION DE SESIONES
 // ============================================================
@@ -572,5 +575,282 @@ export async function ejecutarConSesionValida(
     // El servicio recibe la identidad y los permisos vigentes
     // junto con el mismo cliente que contiene app.session_hash.
     return operacion(client, sesion);
+  });
+}
+// ============================================================
+// 7. REGISTRO CIUDADANO CON CONTRASTACION SEGIP (CU-02)
+// ============================================================
+
+export async function registrarCiudadano(datos = {}) {
+  if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
+    throw crearErrorServicio("Los datos de registro no son validos.");
+  }
+
+  const numeroDocumento = String(datos.numero_documento || "").trim();
+  const complemento = String(datos.complemento || "").trim();
+  const nombres = String(datos.nombres || "").trim();
+  const apellidos = String(datos.apellidos || "").trim();
+  const fechaNacimiento = String(datos.fecha_nacimiento || "").trim();
+  const correo = String(datos.correo || "").trim().toLowerCase();
+  const nombreUsuarioInput = String(datos.nombre_usuario || "").trim();
+  const contrasena = validarContrasena(datos.contrasena);
+
+  if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || correo.length > 150) {
+    throw crearErrorServicio("Ingresa un correo electronico valido.");
+  }
+
+  if (contrasena.length < 8) {
+    throw crearErrorServicio(
+      "La contrasena debe tener al menos 8 caracteres."
+    );
+  }
+
+  // 1. Contrastar identidad con el adaptador simulado SEGIP (RN-03 / CP-01 / CP-02)
+  const validacionSegip = await verificarIdentidadSegip({
+    numeroDocumento,
+    complemento,
+    nombres,
+    apellidos,
+    fechaNacimiento,
+  });
+
+  if (!validacionSegip.verificado) {
+    throw crearErrorServicio(validacionSegip.mensaje, 422);
+  }
+
+  const nombreUsuario =
+    nombreUsuarioInput ||
+    `ci_${validacionSegip.documentoNormalizado.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+
+  if (!/^[a-zA-Z0-9._-]{4,50}$/.test(nombreUsuario)) {
+    throw crearErrorServicio(
+      "El nombre de usuario debe tener entre 4 y 50 caracteres (letras, numeros, punto, guion o guion bajo)."
+    );
+  }
+
+  const claveHash = await bcrypt.hash(contrasena, 10);
+
+  return ejecutarTransaccion(async (client) => {
+    const disponibilidad = await accesoRepository.verificarDisponibilidadCuenta(
+      {
+        nombreUsuario,
+        correo,
+        numeroDocumento: validacionSegip.documentoNormalizado,
+      },
+      client
+    );
+
+    if (disponibilidad.documento_existe) {
+      throw crearErrorServicio(
+        "Ya existe una cuenta registrada con esta Cedula de Identidad.",
+        409
+      );
+    }
+
+    if (disponibilidad.correo_existe) {
+      throw crearErrorServicio(
+        "El correo electronico ya se encuentra registrado en el sistema.",
+        409
+      );
+    }
+
+    if (disponibilidad.usuario_existe) {
+      throw crearErrorServicio(
+        "El nombre de usuario ya esta en uso. Elige otro identificador.",
+        409
+      );
+    }
+
+    const registro = await accesoRepository.registrarCuentaCiudadana(
+      {
+        nombreUsuario,
+        correo,
+        claveHash,
+        numeroDocumento: validacionSegip.documentoNormalizado,
+        nombres: validacionSegip.nombresOficiales,
+        apellidos: validacionSegip.apellidosOficiales,
+        fechaNacimiento: validacionSegip.fechaNacimiento,
+        fuenteVerificacion: validacionSegip.fuente,
+      },
+      client
+    );
+
+    // Iniciar sesion automaticamente y activar su contexto CIUDADANO
+    const tokenSesion = generarTokenSesion();
+    const tokenHash = calcularHashToken(tokenSesion);
+    const fechaExpiracion = new Date(
+      Date.now() + DURACION_SESION_MINUTOS * 60 * 1000
+    );
+
+    const sesion = await accesoRepository.crearSesion(
+      {
+        idUsuario: registro.usuario.id_usuario,
+        tokenHash,
+        fechaExpiracion,
+      },
+      client
+    );
+
+    await establecerContextoSesion(client, tokenHash);
+
+    const seleccion = await accesoRepository.seleccionarContexto(
+      sesion.id_sesion,
+      registro.usuario.id_usuario,
+      registro.id_usuario_rol,
+      client
+    );
+
+    const contextos = await accesoRepository.obtenerContextosDisponibles(
+      registro.usuario.id_usuario,
+      client
+    );
+
+    const contextoActivo = contextos.find(
+      (c) => Number(c.id_usuario_rol) === Number(registro.id_usuario_rol)
+    );
+
+    const permisos = await accesoRepository.obtenerPermisosContexto(
+      registro.usuario.id_usuario,
+      registro.id_usuario_rol,
+      client
+    );
+
+    return {
+      tokenSesion,
+      usuario: {
+        id_usuario: registro.usuario.id_usuario,
+        nombre_usuario: registro.usuario.nombre_usuario,
+        correo: registro.usuario.correo,
+        tiene_perfil_ciudadano: true,
+        tiene_perfil_funcionario: false,
+        ciudadano: registro.ciudadano,
+      },
+      sesion: {
+        id_sesion: sesion.id_sesion,
+        id_usuario_rol_activo: seleccion?.id_usuario_rol_activo ?? registro.id_usuario_rol,
+        fecha_creacion: sesion.fecha_creacion,
+        fecha_expiracion: sesion.fecha_expiracion,
+        ultima_actividad: seleccion?.ultima_actividad ?? sesion.ultima_actividad,
+      },
+      contextoActivo,
+      permisos,
+      contextos,
+    };
+  });
+}
+
+// ============================================================
+// 8. ACCESO POR CIUDADANIA DIGITAL Y HOMOLOGACION POR CI (CU-04)
+// ============================================================
+
+export async function iniciarSesionCiudadaniaDigital(datos = {}) {
+  if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
+    throw crearErrorServicio(
+      "Los datos de Ciudadania Digital no son validos."
+    );
+  }
+
+  const validacionCd = await validarCredencialCiudadaniaDigital({
+    numeroDocumento: datos.numero_documento,
+    complemento: datos.complemento,
+    pinCiudadania: datos.pin_ciudadania,
+  });
+
+  if (!validacionCd.autenticado) {
+    throw crearErrorServicio(validacionCd.mensaje, 401);
+  }
+
+  // Ajuste N.4 del informe (CP-04 / CP-05):
+  // Homologa por CI contra cuentas previamente registradas y validadas por SEGIP.
+  // No crea cuentas automaticamente si no existe registro previo.
+  const ciudadano = await accesoRepository.buscarCiudadanoPorDocumento(
+    validacionCd.documentoNormalizado
+  );
+
+  if (!ciudadano) {
+    throw crearErrorServicio(
+      "No existe una cuenta ciudadana vinculada a esta Cedula de Identidad. Registrate primero validando tu identidad con SEGIP.",
+      404
+    );
+  }
+
+  if (ciudadano.estado_usuario !== "ACTIVO") {
+    throw crearErrorServicio(
+      "La cuenta ciudadana asociada no se encuentra habilitada.",
+      403
+    );
+  }
+
+  const tokenSesion = generarTokenSesion();
+  const tokenHash = calcularHashToken(tokenSesion);
+  const fechaExpiracion = new Date(
+    Date.now() + DURACION_SESION_MINUTOS * 60 * 1000
+  );
+
+  return ejecutarTransaccion(async (client) => {
+    const sesion = await accesoRepository.crearSesion(
+      {
+        idUsuario: ciudadano.id_usuario,
+        tokenHash,
+        fechaExpiracion,
+      },
+      client
+    );
+
+    await establecerContextoSesion(client, tokenHash);
+
+    const contextos = await accesoRepository.obtenerContextosDisponibles(
+      ciudadano.id_usuario,
+      client
+    );
+
+    if (!Array.isArray(contextos) || contextos.length === 0) {
+      throw crearErrorServicio(
+        "La cuenta no tiene asignaciones de acceso activas.",
+        403
+      );
+    }
+
+    await accesoRepository.registrarAuditoriaAcceso(
+      {
+        idUsuario: ciudadano.id_usuario,
+        operacion: "LOGIN_CIUDADANIA_DIGITAL",
+        entidadAfectada: "sesion_usuario",
+        idElementoAfectado: sesion.id_sesion,
+        detalle: {
+          mecanismo: "CIUDADANIA_DIGITAL",
+          identificador_cd: validacionCd.identificadorCd,
+          nivel_verificacion: validacionCd.nivelVerificacion,
+          numero_documento: ciudadano.numero_documento,
+        },
+      },
+      client
+    );
+
+    return {
+      tokenSesion,
+      usuario: {
+        id_usuario: ciudadano.id_usuario,
+        nombre_usuario: ciudadano.nombre_usuario,
+        correo: ciudadano.correo,
+        tiene_perfil_ciudadano: true,
+        tiene_perfil_funcionario: contextos.some(
+          (c) => c.tiene_perfil_funcionario
+        ),
+        ciudadano: {
+          id_ciudadano: ciudadano.id_ciudadano,
+          numero_documento: ciudadano.numero_documento,
+          nombres: ciudadano.nombres,
+          apellidos: ciudadano.apellidos,
+        },
+      },
+      sesion: {
+        id_sesion: sesion.id_sesion,
+        fecha_creacion: sesion.fecha_creacion,
+        fecha_expiracion: sesion.fecha_expiracion,
+        ultima_actividad: sesion.ultima_actividad,
+      },
+      contextos,
+    };
   });
 }
