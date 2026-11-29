@@ -1,7 +1,7 @@
 // ============================================================
 // 6. REGISTRO CIUDADANO (SEGIP) Y HOMOLOGACION CIUDADANIA DIGITAL
 // ============================================================
-
+import { pool } from "../../config/database.js";
 export async function buscarUsuarioPorIdentificador(identificador, client = pool) {
   const resultado = await client.query(
     `
