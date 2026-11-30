@@ -26,7 +26,12 @@ function responderError(res, error, mensajeGenerico) {
 
 function obtenerIpCliente(req) {
   const ipCruda = req.ip || req.socket?.remoteAddress || "127.0.0.1";
-  return String(ipCruda).replace(/^::ffff:/, "");
+  const primeraIp = String(ipCruda)
+    .split(",")[0]
+    .trim()
+    .replace(/^::ffff:/, "");
+
+  return /^[0-9a-fA-F:.]{3,45}$/.test(primeraIp) ? primeraIp : "127.0.0.1";
 }
 
 function establecerCookieSesion(res, tokenSesion, fechaExpiracionIso) {
@@ -45,8 +50,7 @@ function establecerCookieSesion(res, tokenSesion, fechaExpiracionIso) {
   });
 }
 
-
-// POST: Paso 1 del registro ciudadano (SEGIP + envio de OTP).
+// POST: Paso 1 del registro ciudadano (SEGIP + celular).
 // No crea cuenta ni emite cookie de sesion todavia.
 export async function iniciarRegistroCiudadano(req, res) {
   try {
@@ -70,7 +74,7 @@ export async function iniciarRegistroCiudadano(req, res) {
   }
 }
 
-// POST: Paso 2 del registro ciudadano (confirmar OTP -> crear cuenta y sesion).
+// POST: Paso 2 del registro ciudadano (biometría documental -> crear cuenta y sesion).
 export async function confirmarRegistroCiudadano(req, res) {
   try {
     const resultado = await accesoService.confirmarRegistroCiudadano({
@@ -208,7 +212,7 @@ export async function cerrarSesion(req, res) {
   }
 }
 
-// POST: Paso 1 Ciudadania Digital (valida padron + cuenta registrada en BD + envia OTP 2FA).
+// POST: Paso 1 Ciudadania Digital (valida padron + envia OTP 2FA por SMS).
 export async function iniciarCiudadaniaDigital(req, res) {
   try {
     const ipOrigen = obtenerIpCliente(req);
@@ -232,7 +236,7 @@ export async function iniciarCiudadaniaDigital(req, res) {
   }
 }
 
-// POST: Paso 2 Ciudadania Digital (confirma OTP 2FA y emite cookie de sesion).
+// POST: Paso 2 Ciudadania Digital (confirma OTP 2FA, alta JIT si aplica y emite cookie).
 export async function confirmarCiudadaniaDigital(req, res) {
   try {
     const resultado =

@@ -238,6 +238,7 @@ export async function seleccionarContexto(
 // ============================================================
 // 3. USUARIOS Y CIUDADANOS
 // ============================================================
+
 export async function existeNombreUsuario(nombreUsuario, client = pool) {
   const resultado = await client.query(
     `
@@ -261,6 +262,7 @@ export async function existeNombreUsuario(nombreUsuario, client = pool) {
 
   return Boolean(resultado.rows[0]?.existe);
 }
+
 export async function buscarUsuarioPorIdentificador(
   identificador,
   client = pool
@@ -378,20 +380,54 @@ export async function verificarDisponibilidadCuenta(
   const resultado = await client.query(
     `
       SELECT
-        EXISTS (
-          SELECT 1 FROM usuario WHERE LOWER(nombre_usuario) = LOWER($1)
+        (
+          EXISTS (
+            SELECT 1 FROM usuario
+            WHERE LOWER(TRIM(nombre_usuario)) = LOWER(TRIM($1))
+          )
+          OR EXISTS (
+            SELECT 1 FROM registro_ciudadano_pendiente
+            WHERE LOWER(TRIM(nombre_usuario)) = LOWER(TRIM($1))
+              AND UPPER(TRIM(numero_documento)) <> UPPER(TRIM($3))
+              AND consumido = FALSE
+              AND fecha_expiracion > CURRENT_TIMESTAMP
+          )
         ) AS usuario_existe,
-        EXISTS (
-          SELECT 1 FROM usuario WHERE LOWER(correo) = LOWER($2)
+        (
+          EXISTS (
+            SELECT 1 FROM usuario
+            WHERE LOWER(TRIM(correo)) = LOWER(TRIM($2))
+          )
+          OR EXISTS (
+            SELECT 1 FROM registro_ciudadano_pendiente
+            WHERE LOWER(TRIM(correo)) = LOWER(TRIM($2))
+              AND UPPER(TRIM(numero_documento)) <> UPPER(TRIM($3))
+              AND consumido = FALSE
+              AND fecha_expiracion > CURRENT_TIMESTAMP
+          )
         ) AS correo_existe,
         EXISTS (
-          SELECT 1 FROM ciudadano WHERE UPPER(numero_documento) = UPPER($3)
+          SELECT 1 FROM ciudadano
+          WHERE UPPER(TRIM(numero_documento)) = UPPER(TRIM($3))
         ) AS documento_existe,
-        EXISTS (
-          SELECT 1 FROM ciudadano WHERE celular = $4
+        (
+          $4::varchar IS NOT NULL
+          AND (
+            EXISTS (
+              SELECT 1 FROM ciudadano
+              WHERE TRIM(celular) = TRIM($4)
+            )
+            OR EXISTS (
+              SELECT 1 FROM registro_ciudadano_pendiente
+              WHERE TRIM(celular) = TRIM($4)
+                AND UPPER(TRIM(numero_documento)) <> UPPER(TRIM($3))
+                AND consumido = FALSE
+                AND fecha_expiracion > CURRENT_TIMESTAMP
+            )
+          )
         ) AS celular_existe;
     `,
-    [nombreUsuario, correo, numeroDocumento, celular]
+    [nombreUsuario, correo, numeroDocumento, celular ?? null]
   );
 
   return resultado.rows[0];
@@ -541,7 +577,7 @@ export async function registrarAuditoriaAcceso(
 }
 
 // ============================================================
-// 5. SOLICITUDES PENDIENTES DE REGISTRO CON OTP
+// 5. SOLICITUDES PENDIENTES DE REGISTRO
 // ============================================================
 
 export async function contarIntentosRegistroRecientes(
@@ -551,7 +587,7 @@ export async function contarIntentosRegistroRecientes(
   const resultado = await client.query(
     `
       SELECT
-        COUNT(*) FILTER (WHERE numero_documento = $1)::int AS intentos_ci,
+        COUNT(*) FILTER (WHERE UPPER(TRIM(numero_documento)) = UPPER(TRIM($1)))::int AS intentos_ci,
         COUNT(*) FILTER (WHERE ip_origen = $2::inet)::int AS intentos_ip
       FROM registro_ciudadano_pendiente
       WHERE fecha_creacion >= NOW() - INTERVAL '15 minutes';
@@ -561,6 +597,7 @@ export async function contarIntentosRegistroRecientes(
 
   return resultado.rows[0];
 }
+
 export async function crearSolicitudRegistroPendiente(
   {
     numeroDocumento,
@@ -581,7 +618,7 @@ export async function crearSolicitudRegistroPendiente(
     `
       UPDATE registro_ciudadano_pendiente
       SET consumido = TRUE
-      WHERE numero_documento = $1
+      WHERE UPPER(TRIM(numero_documento)) = UPPER(TRIM($1))
         AND consumido = FALSE;
     `,
     [numeroDocumento]
@@ -604,7 +641,7 @@ export async function crearSolicitudRegistroPendiente(
         fecha_expiracion
       )
       VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10::inet,
+        $1, $2, $3, $4::date, $5, $6, $7, $8, $9, NULL, $10::inet,
         NOW() + ($11 * INTERVAL '1 minute')
       )
       RETURNING id_solicitud, fecha_expiracion;
@@ -635,7 +672,7 @@ export async function obtenerSolicitudRegistroPendiente(
     `
       SELECT *
       FROM registro_ciudadano_pendiente
-      WHERE id_solicitud = $1
+      WHERE id_solicitud = $1::uuid
       FOR UPDATE;
     `,
     [idSolicitud]
@@ -651,7 +688,7 @@ export async function registrarIntentoOtpFallido(idSolicitud, client = pool) {
       SET
         intentos_otp = intentos_otp + 1,
         consumido = CASE WHEN intentos_otp + 1 >= 3 THEN TRUE ELSE consumido END
-      WHERE id_solicitud = $1
+      WHERE id_solicitud = $1::uuid
       RETURNING intentos_otp, consumido;
     `,
     [idSolicitud]
@@ -665,11 +702,12 @@ export async function marcarSolicitudConsumida(idSolicitud, client = pool) {
     `
       UPDATE registro_ciudadano_pendiente
       SET consumido = TRUE
-      WHERE id_solicitud = $1;
+      WHERE id_solicitud = $1::uuid;
     `,
     [idSolicitud]
   );
 }
+
 // ============================================================
 // 6. DESAFIOS DE AUTENTICACION EN 2 PASOS (CIUDADANIA DIGITAL)
 // ============================================================
@@ -681,7 +719,7 @@ export async function contarDesafiosAuthRecientes(
   const resultado = await client.query(
     `
       SELECT
-        COUNT(*) FILTER (WHERE numero_documento = $1)::int AS intentos_ci,
+        COUNT(*) FILTER (WHERE UPPER(TRIM(numero_documento)) = UPPER(TRIM($1)))::int AS intentos_ci,
         COUNT(*) FILTER (WHERE ip_origen = $2::inet)::int AS intentos_ip
       FROM desafio_autenticacion
       WHERE fecha_creacion >= NOW() - INTERVAL '15 minutes';
@@ -714,7 +752,7 @@ export async function crearDesafioAutenticacion(
     `
       UPDATE desafio_autenticacion
       SET consumido = TRUE
-      WHERE numero_documento = $1
+      WHERE UPPER(TRIM(numero_documento)) = UPPER(TRIM($1))
         AND consumido = FALSE;
     `,
     [numeroDocumento]
@@ -763,10 +801,7 @@ export async function crearDesafioAutenticacion(
   return resultado.rows[0];
 }
 
-export async function obtenerDesafioAutenticacion(
-  idDesafio,
-  client = pool
-) {
+export async function obtenerDesafioAutenticacion(idDesafio, client = pool) {
   const resultado = await client.query(
     `
       SELECT

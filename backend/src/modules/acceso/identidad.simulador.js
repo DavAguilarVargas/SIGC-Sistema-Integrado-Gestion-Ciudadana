@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
+
 // ============================================================
 // ADAPTADOR UNIFICADO DE IDENTIDAD (SEGIP / CIUDADANIA DIGITAL)
 // Fuente única de verdad para prevalidación, registro y OAuth CD
 // ============================================================
 const PADRON_UNIFICADO = [
-
   {
     numero_documento: "8349201",
     complemento: "",
@@ -33,7 +33,7 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: "12345678",
     nivel_verificacion: "ALTO",
     correo_cd: "valeria.quispe@ciudadaniadigital.gob.bo",
-    celular_cd: "+59173700152",
+    celular_cd: "+59173700153",
   },
   {
     numero_documento: "9120458",
@@ -48,7 +48,7 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: "123456",
     nivel_verificacion: "ALTO",
     correo_cd: "diego.vargas@ciudadaniadigital.gob.bo",
-    celular_cd: "+59173700152",
+    celular_cd: "+59173700154",
   },
   {
     numero_documento: "7451890",
@@ -63,6 +63,37 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: null,
     nivel_verificacion: null,
     correo_cd: null,
+    celular_cd: null,
+  },
+  {
+    numero_documento: "123456879",
+    complemento: "1M",
+    nombres: "Daniel",
+    apellidos: "Soto",
+    fecha_nacimiento: "2000-01-01",
+    fecha_vencimiento: "2029-02-22",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: false,
+    identificador_cd: null,
+    pin_ciudadania: null,
+    nivel_verificacion: null,
+    correo_cd: null,
+    celular_cd: null,
+  },
+  {
+    numero_documento: "88888888",
+    complemento: "1L",
+    nombres: "Rosa",
+    apellidos: "Flores",
+    fecha_nacimiento: "2000-02-02",
+    fecha_vencimiento: "2029-02-22",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: false,
+    identificador_cd: null,
+    pin_ciudadania: null,
+    nivel_verificacion: null,
+    correo_cd: null,
+    celular_cd: null,
   },
   {
     numero_documento: "6543210",
@@ -77,7 +108,7 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: "123456",
     nivel_verificacion: "ALTO",
     correo_cd: "carlos.rojas@ciudadaniadigital.gob.bo",
-    celular_cd: "+59173700152",
+    celular_cd: "+59173700155",
   },
   {
     numero_documento: "7123456",
@@ -92,7 +123,7 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: "123456",
     nivel_verificacion: "ALTO",
     correo_cd: "jorge.torrez@ciudadaniadigital.gob.bo",
-    celular_cd: "+59173700152",
+    celular_cd: "+59173700156",
   },
   {
     numero_documento: "6123456",
@@ -108,7 +139,7 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: "123456",
     nivel_verificacion: "ALTO",
     correo_cd: "ana.flores@ciudadaniadigital.gob.bo",
-    celular_cd: "+59173700152",
+    celular_cd: "+59173700157",
   },
   {
     numero_documento: "5123456",
@@ -123,7 +154,7 @@ const PADRON_UNIFICADO = [
     pin_ciudadania: "123456",
     nivel_verificacion: "ALTO",
     correo_cd: "roberto.gutierrez@ciudadaniadigital.gob.bo",
-    celular_cd: "+59173700152",
+    celular_cd: "+59173700158",
   },
 ];
 
@@ -135,16 +166,37 @@ class ErrorIdentidad extends Error {
   }
 }
 
-export function normalizarDocumento(numeroDocumento, complemento = "") {
-  const base = String(numeroDocumento || "")
+function obtenerFechaHoyBolivia() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/La_Paz",
+  }).format(new Date());
+}
+
+function separarDocumentoYComplemento(numeroDocumento, complemento = "") {
+  let base = String(numeroDocumento || "")
     .trim()
     .toUpperCase()
     .replace(/\s+/g, "");
-  const comp = String(complemento || "")
+  let comp = String(complemento || "")
     .trim()
     .toUpperCase()
     .replace(/\s+/g, "");
 
+  if (!comp && base.includes("-")) {
+    const partes = base.split("-");
+    if (partes.length === 2) {
+      [base, comp] = partes;
+    }
+  }
+
+  return { base, comp };
+}
+
+export function normalizarDocumento(numeroDocumento, complemento = "") {
+  const { base, comp } = separarDocumentoYComplemento(
+    numeroDocumento,
+    complemento
+  );
   return comp ? `${base}-${comp}` : base;
 }
 
@@ -158,12 +210,10 @@ function normalizarTextoComparacion(texto) {
 }
 
 function buscarYValidarEstadoPadron(numeroDocumento, complemento = "") {
-  const docLimpio = String(numeroDocumento || "")
-    .trim()
-    .toUpperCase();
-  const compLimpio = String(complemento || "")
-    .trim()
-    .toUpperCase();
+  const { base: docLimpio, comp: compLimpio } = separarDocumentoYComplemento(
+    numeroDocumento,
+    complemento
+  );
 
   if (!/^[0-9]{5,12}$/.test(docLimpio)) {
     throw new ErrorIdentidad(
@@ -212,7 +262,7 @@ function buscarYValidarEstadoPadron(numeroDocumento, complemento = "") {
     );
   }
 
-  const hoy = new Date().toISOString().split("T")[0];
+  const hoy = obtenerFechaHoyBolivia();
   if (ciudadano.estado === "CADUCADO" || ciudadano.fecha_vencimiento < hoy) {
     throw new ErrorIdentidad(
       `Tu Cédula de Identidad caducó el ${ciudadano.fecha_vencimiento}. Debes renovarla en el SEGIP para continuar.`,
@@ -224,10 +274,7 @@ function buscarYValidarEstadoPadron(numeroDocumento, complemento = "") {
   return ciudadano;
 }
 
-/**
- * 1. PREVALIDACIÓN MODAL CIUDADANÍA DIGITAL (usado por acceso.controller.js)
- */
-export function validarIdentidadSEGIP({
+function obtenerRegistroCiudadaniaDigitalValidado({
   numero_documento,
   complemento = "",
   pin_ciudadania,
@@ -250,6 +297,23 @@ export function validarIdentidadSEGIP({
       "PIN_INCORRECTO"
     );
   }
+
+  return ciudadano;
+}
+
+/**
+ * 1. PREVALIDACIÓN MODAL CIUDADANÍA DIGITAL (síncrona, lanza ErrorIdentidad)
+ */
+export function validarIdentidadSEGIP({
+  numero_documento,
+  complemento = "",
+  pin_ciudadania,
+}) {
+  const ciudadano = obtenerRegistroCiudadaniaDigitalValidado({
+    numero_documento,
+    complemento,
+    pin_ciudadania,
+  });
 
   return {
     documento: normalizarDocumento(
@@ -333,41 +397,47 @@ export async function validarCredencialCiudadaniaDigital({
   pinCiudadania,
 }) {
   try {
-    const perfil = validarIdentidadSEGIP({
+    const registroCompleto = obtenerRegistroCiudadaniaDigitalValidado({
       numero_documento: numeroDocumento,
       complemento,
       pin_ciudadania: pinCiudadania,
     });
 
-    const registroCompleto = PADRON_UNIFICADO.find(
-      (c) =>
-        c.numero_documento === perfil.numero_documento &&
-        (c.complemento || "") === (perfil.complemento || "")
+    const documentoNormalizado = normalizarDocumento(
+      registroCompleto.numero_documento,
+      registroCompleto.complemento
     );
+
+    const sufijoCelularFallback = String(registroCompleto.numero_documento)
+      .replace(/\D/g, "")
+      .padEnd(7, "0")
+      .slice(0, 7);
 
     return {
       autenticado: true,
       identificadorCd: registroCompleto.identificador_cd,
-      documentoNormalizado: perfil.documento,
-      nivelVerificacion: perfil.nivel_verificacion,
-      nombres: perfil.nombres,
-      apellidos: perfil.apellidos,
-      nombresOficiales: perfil.nombres,
-      apellidosOficiales: perfil.apellidos,
-      fechaNacimiento: perfil.fecha_nacimiento,
+      documentoNormalizado,
+      nivelVerificacion: registroCompleto.nivel_verificacion,
+      nombres: registroCompleto.nombres,
+      apellidos: registroCompleto.apellidos,
+      nombresOficiales: registroCompleto.nombres,
+      apellidosOficiales: registroCompleto.apellidos,
+      fechaNacimiento: registroCompleto.fecha_nacimiento,
       correo:
         registroCompleto.correo_cd ||
-        `cd.${perfil.numero_documento}@ciudadaniadigital.gob.bo`,
-        celular: registroCompleto.celular_cd || "+59170000000",
+        `cd.${registroCompleto.numero_documento}@ciudadaniadigital.gob.bo`,
+      celular: registroCompleto.celular_cd || `+5917${sufijoCelularFallback}`,
     };
   } catch (error) {
     return {
       autenticado: false,
+      statusCode: error.statusCode || 401,
       codigo: error.codigo || "CD_ERROR",
       mensaje: error.message,
     };
   }
 }
+
 /**
  * 4. VALIDACIÓN BIOMÉTRICA DOCUMENTAL (Selfie sosteniendo el CI)
  */
@@ -382,7 +452,8 @@ export async function verificarPruebaVidaBiometrica({
     return {
       verificado: false,
       codigo: "BIOMETRIA_SIN_IMAGEN",
-      mensaje: "Debes capturar una fotografía en vivo sosteniendo tu Cédula de Identidad.",
+      mensaje:
+        "Debes capturar una fotografía en vivo sosteniendo tu Cédula de Identidad.",
     };
   }
 
@@ -404,15 +475,28 @@ export async function verificarPruebaVidaBiometrica({
     };
   }
 
-  const hashSha256 = createHash("sha256")
-    .update(bufferImagen)
-    .digest("hex");
+  let ciudadano;
+  try {
+    ciudadano = buscarYValidarEstadoPadron(numeroDocumento);
+  } catch (error) {
+    return {
+      verificado: false,
+      codigo: error.codigo || "BIOMETRIA_DOCUMENTO_INVALIDO",
+      mensaje: error.message,
+    };
+  }
+
+  const hashSha256 = createHash("sha256").update(bufferImagen).digest("hex");
 
   return {
     verificado: true,
     hashSha256,
     puntajeSimilitud: 98.4,
-    documentoValidado: numeroDocumento,
-    mensaje: "Prueba de vida y coincidencia facial con Cédula de Identidad aprobada.",
+    documentoValidado: normalizarDocumento(
+      ciudadano.numero_documento,
+      ciudadano.complemento
+    ),
+    mensaje:
+      "Prueba de vida y coincidencia facial con Cédula de Identidad aprobada.",
   };
 }
