@@ -7,6 +7,7 @@ import catalogoRoutes from "./modules/tramites-solicitudes/catalogo/catalogo.rou
 import accesoRoutes from "./modules/acceso/acceso.routes.js";
 import atencionRoutes from "./modules/atencion-supervision/atencion.routes.js";
 import solicitudesRoutes from "./modules/tramites-solicitudes/solicitudes/solicitudes.routes.js";
+import notificacionesRoutes from "./modules/tramites-solicitudes/notificaciones/notificaciones.routes.js";
 
 const app = express();
 
@@ -75,6 +76,7 @@ app.use("/api/solicitudes", solicitudesRoutes);
 
 // Rutas de atencion y supervision institucional.
 app.use("/api/atencion", atencionRoutes);
+app.use("/api/notificaciones", notificacionesRoutes);
 
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {

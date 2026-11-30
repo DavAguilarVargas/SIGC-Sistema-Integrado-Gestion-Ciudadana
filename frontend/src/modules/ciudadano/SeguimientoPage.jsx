@@ -70,6 +70,48 @@ function etiquetaEstadoDocumento(estado) {
   return ETIQUETAS_ESTADO_DOCUMENTO[estado] || estado || "Pendiente";
 }
 
+// Mensaje de transparencia sobre la cola de atención del trámite.
+// posicion_cola / total_cola vienen del backend; son null si la solicitud
+// no está esperando atención de la institución.
+function describirCola(sol) {
+  const posicion = sol?.posicion_cola;
+  const total = sol?.total_cola;
+
+  if (posicion != null && total != null) {
+    const delante = posicion - 1;
+    return {
+      activa: true,
+      etiqueta: `Turno ${posicion} de ${total}`,
+      mensaje:
+        delante === 0
+          ? "Tu solicitud es la próxima en ser atendida."
+          : `Hay ${delante} ${delante === 1 ? "solicitud" : "solicitudes"} antes que la tuya en este trámite.`,
+    };
+  }
+
+  if (
+    sol?.estado_actual === "OBSERVADA" ||
+    sol?.estado_actual === "EN_CORRECCION"
+  ) {
+    return {
+      activa: false,
+      etiqueta: "Fuera de la cola",
+      mensaje:
+        "Tu solicitud vuelve a la cola cuando corrijas las observaciones y la reenvíes.",
+    };
+  }
+
+  if (sol?.estado_actual === "PENDIENTE_PAGO") {
+    return {
+      activa: false,
+      etiqueta: "Pendiente de pago",
+      mensaje: "Tu solicitud continuará cuando se confirme el pago.",
+    };
+  }
+
+  return null;
+}
+
 function SeguimientoPage({ onBack, codigoInicial = "" }) {
   const [solicitudes, setSolicitudes] = useState([]);
   const [cargandoLista, setCargandoLista] = useState(true);
@@ -244,9 +286,13 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
     );
   }, [ordenesCobro]);
 
-  const requiereAtencionCiudadana = ["OBSERVADA", "PENDIENTE_PAGO"].includes(
-    detalle?.estado_actual
-  );
+  const cola = useMemo(() => describirCola(detalle), [detalle]);
+
+  const requiereAtencionCiudadana = [
+    "OBSERVADA",
+    "EN_CORRECCION",
+    "PENDIENTE_PAGO",
+  ].includes(detalle?.estado_actual);
 
   const ultimaObservacion = useMemo(() => {
     const obs = [...historial]
@@ -549,6 +595,16 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         </span>
                       )}
 
+                      {sol.posicion_cola != null && (
+                        <span
+                          className="demo-badge"
+                          title="Posición de tu solicitud en la cola de atención"
+                          style={{ alignSelf: "flex-start" }}
+                        >
+                          {describirCola(sol).etiqueta}
+                        </span>
+                      )}
+
                       <div className="tramite-card__metadata">
                         <div>
                           <span>
@@ -661,6 +717,35 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                       </div>
                     )}
 
+                    {cola && (
+                      <div
+                        className="inline-notice"
+                        role="status"
+                        aria-live="polite"
+                        style={{
+                          marginTop: 0,
+                          marginBottom: "18px",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "flex-start",
+                          gap: "4px",
+                        }}
+                      >
+                        <strong
+                          style={{ fontSize: cola.activa ? "1.4rem" : "1rem" }}
+                        >
+                          {cola.etiqueta}
+                        </strong>
+                        <span>{cola.mensaje}</span>
+                        {cola.activa && (
+                          <small>
+                            El turno se calcula por orden de llegada entre las
+                            solicitudes del mismo trámite que esperan atención.
+                          </small>
+                        )}
+                      </div>
+                    )}
+
                     {requiereAtencionCiudadana && (
                       <div
                         className="inline-notice"
@@ -671,6 +756,35 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                           Esta solicitud requiere tu atención (
                           {etiquetaEstadoSolicitud(detalle.estado_actual)}).
                         </span>
+                      </div>
+                    )}
+
+                    {constanciaFinalizacion && (
+                      <div
+                        className="inline-notice"
+                        role="status"
+                        style={{
+                          marginTop: 0,
+                          marginBottom: "16px",
+                          background: "#eef7f1",
+                          borderColor: "#2d6a4f",
+                        }}
+                      >
+                        <div>
+                          <strong>Solicitud finalizada</strong>
+                          <div>
+                            Fecha:{" "}
+                            {formatearFecha(
+                              constanciaFinalizacion.fecha_registro ||
+                                constanciaFinalizacion.fecha
+                            )}
+                          </div>
+                          {constanciaFinalizacion.observacion && (
+                            <div>
+                              Resultado: {constanciaFinalizacion.observacion}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -746,7 +860,8 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                               >
                                 ✓ Pago confirmado (
                                 {ordenActiva.intentos_pago?.[0]
-                                  ?.referencia_externa || "Comprobante registrado"}
+                                  ?.referencia_externa ||
+                                  "Comprobante registrado"}
                                 ).
                               </p>
                             ) : (
@@ -823,30 +938,12 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                             {Array.isArray(ordenActiva.intentos_pago) &&
                               ordenActiva.intentos_pago.length > 0 && (
                                 <div style={{ marginTop: "12px" }}>
-                                  <small style={{ fontWeight: 600 }}>
-                                    Historial de intentos de pago (
-                                    {ordenActiva.intentos_pago.length}):
-                                  </small>
-                                  <ul
-                                    className="requirement-list"
-                                    style={{ marginTop: "6px" }}
-                                  >
-                                    {ordenActiva.intentos_pago.map((int) => (
-                                      <li key={int.id_pago}>
-                                        <span className="requirement-list__check">
-                                          •
-                                        </span>
-                                        <span>
-                                          <strong>
-                                            Intento #{int.numero_intento} —{" "}
-                                            {int.estado_pago}
-                                          </strong>
-                                          <small>
-                                            Ref: {int.referencia_externa} ·{" "}
-                                            {int.resultado} ·{" "}
-                                            {formatearFecha(int.fecha_intento)}
-                                          </small>
-                                        </span>
+                                  <small>Intentos registrados:</small>
+                                  <ul style={{ margin: "4px 0 0", paddingLeft: "18px" }}>
+                                    {ordenActiva.intentos_pago.map((intPago) => (
+                                      <li key={intPago.id_intento || intPago.numero_intento}>
+                                        #{intPago.numero_intento} —{" "}
+                                        {intPago.medio_pago} ({intPago.estado})
                                       </li>
                                     ))}
                                   </ul>
@@ -857,206 +954,59 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                       </div>
                     )}
 
-                    {detalle.estado_actual === "FINALIZADA" &&
-                      constanciaFinalizacion && (
-                        <div
-                          className="detail-section"
-                          style={{
-                            background: "#f4faf6",
-                            border: "1px solid #b7e4c7",
-                            borderRadius: "8px",
-                            padding: "14px",
-                            marginBottom: "16px",
-                          }}
-                        >
-                          <h3 style={{ marginTop: 0 }}>
-                            Resultado emitido por la institución
-                          </h3>
-                          <p style={{ margin: "6px 0" }}>
-                            {constanciaFinalizacion.observacion}
-                          </p>
-                          <small>
-                            Fecha de emisión:{" "}
-                            {formatearFecha(
-                              constanciaFinalizacion.fecha_operacion
-                            )}
-                          </small>
-                        </div>
-                      )}
-
-                    {detalle.estado_actual === "OBSERVADA" && (
+                    {(detalle.estado_actual === "OBSERVADA" ||
+                      detalle.estado_actual === "EN_CORRECCION") && (
                       <form
                         onSubmit={handleSubsanar}
                         className="detail-section"
                         style={{
-                          background: "#fffdf6",
-                          border: "1px solid #e9c46a",
+                          background: "#fffbeb",
+                          border: "1px solid #fcd34d",
                           borderRadius: "8px",
                           padding: "14px",
                           marginBottom: "16px",
                         }}
                       >
-                        <h3 style={{ marginTop: 0 }}>
-                          Subsanar observación institucional
-                        </h3>
+                        <h3 style={{ marginTop: 0 }}>Subsanar observación</h3>
                         {ultimaObservacion && (
-                          <p style={{ margin: "6px 0 12px" }}>
-                            <strong>Observación recibida:</strong>{" "}
-                            {ultimaObservacion}
+                          <p style={{ margin: "6px 0 10px" }}>
+                            <strong>Observación:</strong> {ultimaObservacion}
                           </p>
                         )}
-
-                        <div style={{ marginBottom: "10px" }}>
-                          <label
-                            style={{
-                              display: "block",
-                              fontWeight: 600,
-                              marginBottom: "4px",
-                            }}
-                          >
-                            Adjuntar documento corregido (opcional, PDF/JPG/PNG
-                            máx. 5 MB)
-                          </label>
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            onChange={(e) =>
-                              setArchivoSubsanacion(
-                                e.target.files?.[0] || null
-                              )
-                            }
-                            disabled={enviandoSubsanacion}
-                          />
-                        </div>
-
-                        <div style={{ marginBottom: "10px" }}>
-                          <label
-                            style={{
-                              display: "block",
-                              fontWeight: 600,
-                              marginBottom: "4px",
-                            }}
-                          >
-                            Detalle de la subsanación *
-                          </label>
-                          <textarea
-                            rows={3}
-                            maxLength={1000}
-                            value={textoSubsanacion}
-                            onChange={(e) =>
-                              setTextoSubsanacion(e.target.value)
-                            }
-                            placeholder="Explica los documentos adjuntos o las correcciones realizadas..."
-                            style={{ width: "100%", padding: "8px" }}
-                            disabled={enviandoSubsanacion}
-                            required
-                          />
-                        </div>
-
+                        <textarea
+                          rows={3}
+                          value={textoSubsanacion}
+                          onChange={(e) => setTextoSubsanacion(e.target.value)}
+                          placeholder="Detalla las correcciones realizadas..."
+                          style={{
+                            width: "100%",
+                            padding: "8px",
+                            marginBottom: "8px",
+                          }}
+                          disabled={enviandoSubsanacion}
+                        />
+                        <input
+                          type="file"
+                          onChange={(e) =>
+                            setArchivoSubsanacion(e.target.files?.[0] || null)
+                          }
+                          style={{ marginBottom: "10px", display: "block" }}
+                          disabled={enviandoSubsanacion}
+                        />
                         <button
                           type="submit"
                           className="primary-button"
                           disabled={enviandoSubsanacion}
                         >
                           {enviandoSubsanacion
-                            ? "Enviando subsanación..."
-                            : "Enviar subsanación a revisión"}
+                            ? "Enviando..."
+                            : "Enviar subsanación"}
                         </button>
                       </form>
                     )}
 
-                    <div
-                      className="detail-section"
-                      style={{ paddingTop: "14px" }}
-                    >
-                      <h3>Historial de estados</h3>
-
-                      {historial.length === 0 ? (
-                        <p className="detail-muted">
-                          No hay movimientos registrados en el historial todavía.
-                        </p>
-                      ) : (
-                        <ul className="requirement-list">
-                          {historial.map((evento, idx) => (
-                            <li key={evento.id_historial || idx}>
-                              <span className="requirement-list__check">•</span>
-                              <span>
-                                <strong>
-                                  {evento.estado_anterior
-                                    ? `${etiquetaEstadoSolicitud(evento.estado_anterior)} → ${etiquetaEstadoSolicitud(evento.estado_nuevo)}`
-                                    : etiquetaEstadoSolicitud(evento.estado_nuevo)}
-                                </strong>
-                                <small>
-                                  {formatearFecha(evento.fecha_operacion)}
-                                </small>
-                                {evento.observacion && (
-                                  <p>{evento.observacion}</p>
-                                )}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
-                    <div
-                      className="detail-section"
-                      style={{
-                        borderBottom: ESTADOS_CANCELABLES.includes(
-                          detalle.estado_actual
-                        )
-                          ? undefined
-                          : 0,
-                        paddingBottom: ESTADOS_CANCELABLES.includes(
-                          detalle.estado_actual
-                        )
-                          ? "16px"
-                          : 0,
-                      }}
-                    >
-                      <h3>Documentos presentados</h3>
-
-                      {documentos.length === 0 ? (
-                        <p className="detail-muted">
-                          No hay documentos listados para esta solicitud.
-                        </p>
-                      ) : (
-                        <ul className="requirement-list">
-                          {documentos.map((doc, idx) => (
-                            <li key={doc.id_documento || idx}>
-                              <span className="requirement-list__check">✓</span>
-                              <span>
-                                <strong>
-                                  {doc.nombre_archivo || `Documento ${idx + 1}`}
-                                </strong>
-                                <small>
-                                  {etiquetaEstadoDocumento(doc.estado_revision)}
-                                  {doc.url_descarga ? (
-                                    <>
-                                      {" "}
-                                      ·{" "}
-                                      <a
-                                        href={doc.url_descarga}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                      >
-                                        Ver documento
-                                      </a>
-                                    </>
-                                  ) : null}
-                                </small>
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
                     {ESTADOS_CANCELABLES.includes(detalle.estado_actual) && (
-                      <div
-                        className="detail-section"
-                        style={{ borderBottom: 0, paddingBottom: 0 }}
-                      >
+                      <div style={{ marginBottom: "18px" }}>
                         {!mostrarCancelar ? (
                           <button
                             type="button"
@@ -1066,31 +1016,27 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                             Cancelar solicitud
                           </button>
                         ) : (
-                          <form onSubmit={handleCancelar}>
-                            <label
-                              style={{
-                                display: "block",
-                                fontWeight: 600,
-                                marginBottom: "6px",
-                              }}
-                            >
-                              Motivo de cancelación *
-                            </label>
+                          <form
+                            onSubmit={handleCancelar}
+                            style={{
+                              border: "1px solid #e2e8f0",
+                              borderRadius: "8px",
+                              padding: "12px",
+                            }}
+                          >
                             <textarea
                               rows={2}
-                              maxLength={1000}
                               value={motivoCancelacion}
                               onChange={(e) =>
                                 setMotivoCancelacion(e.target.value)
                               }
-                              placeholder="Indica por qué deseas desistir de esta solicitud..."
+                              placeholder="Indica el motivo de la cancelación..."
                               style={{
                                 width: "100%",
                                 padding: "8px",
                                 marginBottom: "8px",
                               }}
                               disabled={enviandoCancelacion}
-                              required
                             />
                             <div style={{ display: "flex", gap: "8px" }}>
                               <button
@@ -1108,13 +1054,69 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                                 onClick={() => setMostrarCancelar(false)}
                                 disabled={enviandoCancelacion}
                               >
-                                Volver
+                                Cerrar
                               </button>
                             </div>
                           </form>
                         )}
                       </div>
                     )}
+
+                    <div className="detail-section">
+                      <h3>Historial de estados</h3>
+                      {historial.length === 0 ? (
+                        <p>Sin movimientos registrados todavía.</p>
+                      ) : (
+                        <ul style={{ paddingLeft: "18px", margin: 0 }}>
+                          {historial.map((item, idx) => (
+                            <li
+                              key={item.id_historial || item.id || idx}
+                              style={{ marginBottom: "8px" }}
+                            >
+                              <strong>
+                                {etiquetaEstadoSolicitud(
+                                  item.estado_nuevo || item.estado
+                                )}
+                              </strong>{" "}
+                              —{" "}
+                              {formatearFecha(
+                                item.fecha_registro || item.fecha
+                              )}
+                              {item.observacion && (
+                                <div>{item.observacion}</div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div
+                      className="detail-section"
+                      style={{ marginTop: "18px" }}
+                    >
+                      <h3>Documentos adjuntos</h3>
+                      {documentos.length === 0 ? (
+                        <p>No hay documentos asociados a esta solicitud.</p>
+                      ) : (
+                        <ul style={{ paddingLeft: "18px", margin: 0 }}>
+                          {documentos.map((doc, idx) => (
+                            <li
+                              key={doc.id_documento || doc.id || idx}
+                              style={{ marginBottom: "6px" }}
+                            >
+                              {doc.nombre_archivo ||
+                                doc.nombre ||
+                                `Documento ${idx + 1}`}{" "}
+                              —{" "}
+                              <span className="demo-badge">
+                                {etiquetaEstadoDocumento(doc.estado)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </>
                 )}
               </section>

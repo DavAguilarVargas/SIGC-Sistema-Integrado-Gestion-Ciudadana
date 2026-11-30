@@ -1,0 +1,131 @@
+.notif-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: #51636b;
+  font-size: 14px;
+}
+
+.notif-toolbar__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.notif-toolbar button,
+.notif-item__read {
+  padding: 7px 13px;
+  color: #365e54;
+  font: inherit;
+  font-size: 13px;
+  background: #fff;
+  border: 1px solid #c9d6d0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.notif-toolbar button:hover:not(:disabled),
+.notif-item__read:hover {
+  background: #eef3f0;
+}
+
+.notif-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.notif-error {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  color: #7d2a22;
+  background: #f8e3df;
+  border: 1px solid #e3b7b0;
+  border-radius: 10px;
+}
+
+.notif-empty {
+  color: #51636b;
+}
+
+.notif-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notif-item {
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #e3e9e5;
+  border-radius: 12px;
+}
+
+.notif-item--nueva {
+  border-left: 4px solid #52786e;
+  background: #f7faf8;
+}
+
+.notif-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.notif-item__top time {
+  margin-left: auto;
+  color: #7a8a91;
+}
+
+.notif-item p {
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+
+.notif-item__read {
+  margin-top: 10px;
+}
+
+.notif-tag {
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.notif-tag--observada {
+  color: #7a5200;
+  background: #fbefcf;
+}
+
+.notif-tag--aprobada {
+  color: #1f5a3a;
+  background: #dcf0e3;
+}
+
+.notif-tag--rechazada {
+  color: #7d2a22;
+  background: #f8e3df;
+}
+
+.notif-tag--general {
+  color: #365e54;
+  background: #e3ece8;
+}
+
+.ciudadano-nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 7px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  background: #c0392b;
+  border-radius: 999px;
+}

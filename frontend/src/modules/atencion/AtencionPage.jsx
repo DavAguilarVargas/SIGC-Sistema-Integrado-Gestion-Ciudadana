@@ -1,6 +1,7 @@
 import { Component, useEffect, useState } from "react";
 import BandejaSolicitudes from "./components/BandejaSolicitudes";
 import FiltrosSolicitudes from "./components/FiltrosSolicitudes";
+import ReportesGestion from "./components/ReportesGestion";
 import {
   aprobarSolicitud,
   asignarSolicitud,
@@ -14,6 +15,7 @@ import {
   emitirOrdenCobro,
   listarOrdenesCobro,
   registrarIntentoPago,
+  obtenerReporteGestion,
 } from "./services/atencion.service";
 import "./AtencionPage.css";
 
@@ -147,6 +149,10 @@ function AtencionContenido() {
   const [referenciaPorOrden, setReferenciaPorOrden] = useState({});
   const [procesandoCobro, setProcesandoCobro] = useState(false);
 
+  const [reporteGestion, setReporteGestion] = useState(null);
+  const [cargandoReporte, setCargandoReporte] = useState(false);
+  const [estadoReporteFiltro, setEstadoReporteFiltro] = useState("");
+
   useEffect(() => {
     const controller = new AbortController();
     setCargandoOrdenes(true);
@@ -170,6 +176,32 @@ function AtencionContenido() {
 
     return () => controller.abort();
   }, [recarga]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCargandoReporte(true);
+
+    obtenerReporteGestion(
+      estadoReporteFiltro ? { estado: estadoReporteFiltro } : {},
+      controller.signal
+    )
+      .then((data) => {
+        setReporteGestion(data || null);
+      })
+      .catch((err) => {
+        if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") {
+          return;
+        }
+        setReporteGestion(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setCargandoReporte(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [estadoReporteFiltro, recarga]);
 
   async function handleEmitirOrden(e) {
     e.preventDefault();
@@ -554,6 +586,14 @@ function AtencionContenido() {
         }
         onReintentar={() => setRecarga((actual) => actual + 1)}
         onAbrirAccion={abrirAccion}
+      />
+
+      <ReportesGestion
+        reporte={reporteGestion}
+        cargando={cargandoReporte}
+        estadoFiltro={estadoReporteFiltro}
+        onChangeEstadoFiltro={setEstadoReporteFiltro}
+        onActualizar={() => setRecarga((actual) => actual + 1)}
       />
 
       <section

@@ -17,7 +17,7 @@ function obtenerContextoSupervision(auth) {
   };
 }
 
-export async function obtenerIndicadores(auth) {
+function validarPermisoSupervision(auth) {
   const rol = auth.contexto_activo?.rol;
   const tienePermisoSup =
     tienePermiso(auth.permisos, "SUPERVISION_CONSULTAR") ||
@@ -27,12 +27,30 @@ export async function obtenerIndicadores(auth) {
 
   if (!tienePermisoSup) {
     throw crearError(
-      "No tienes permiso para consultar indicadores de supervision.",
+      "No tienes permiso para consultar indicadores o reportes de supervision.",
       403
     );
   }
+}
 
+export async function obtenerIndicadores(auth) {
+  validarPermisoSupervision(auth);
   return await supervisionRepository.obtenerIndicadoresSupervision(
     obtenerContextoSupervision(auth)
   );
+}
+
+export async function obtenerReporteGestion(auth, query = {}) {
+  validarPermisoSupervision(auth);
+  const contexto = obtenerContextoSupervision(auth);
+
+  const estado =
+    typeof query.estado === "string" && query.estado.trim()
+      ? query.estado.trim().toUpperCase()
+      : null;
+
+  return await supervisionRepository.obtenerReporteGestion({
+    ...contexto,
+    estado,
+  });
 }

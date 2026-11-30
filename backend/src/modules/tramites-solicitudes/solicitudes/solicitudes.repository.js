@@ -72,15 +72,36 @@ function cryptoRandom() {
   return randomBytes(6).toString('hex').toUpperCase();
 }
 
+// Cola de atención por trámite (transparencia para el ciudadano).
+// Solo cuentan las solicitudes que esperan atención de la institución
+// (REGISTRADA y EN_REVISION). Las observadas esperan al ciudadano y
+// las finalizadas/rechazadas/canceladas ya salieron de la cola.
+// El orden es de llegada: fecha_registro y, en empate, id_solicitud.
+// Solo se exponen números; nunca datos de otros ciudadanos.
+const CTE_COLA = `
+  cola AS (
+    SELECT q.id_solicitud,
+      ROW_NUMBER() OVER (
+        PARTITION BY q.id_tramite ORDER BY q.fecha_registro, q.id_solicitud
+      )::int AS posicion_cola,
+      COUNT(*) OVER (PARTITION BY q.id_tramite)::int AS total_cola
+    FROM solicitud q
+    WHERE q.estado_actual IN ('REGISTRADA', 'EN_REVISION')
+  )
+`;
+
 export async function listarSolicitudesCiudadano(idUsuario, { estado } = {}) {
   const r = await pool.query(`
+    WITH ${CTE_COLA}
     SELECT s.id_solicitud, s.id_tramite, t.nombre AS tramite,
       i.nombre AS institucion, s.codigo_solicitud, s.fecha_registro,
-      s.fecha_limite, s.estado_actual
+      s.fecha_limite, s.estado_actual,
+      cola.posicion_cola, cola.total_cola
     FROM solicitud s
     JOIN ciudadano c ON c.id_ciudadano = s.id_ciudadano
     JOIN tramite t ON t.id_tramite = s.id_tramite
     JOIN institucion i ON i.id_institucion = t.id_institucion
+    LEFT JOIN cola ON cola.id_solicitud = s.id_solicitud
     WHERE c.id_usuario = $1 AND ($2::varchar IS NULL OR s.estado_actual = $2)
     ORDER BY s.fecha_registro DESC, s.id_solicitud DESC
   `, [idUsuario, estado || null]);
@@ -89,14 +110,17 @@ export async function listarSolicitudesCiudadano(idUsuario, { estado } = {}) {
 
 export async function obtenerSolicitudCiudadano(idUsuario, idSolicitud) {
   const r = await pool.query(`
+    WITH ${CTE_COLA}
     SELECT s.id_solicitud, s.id_tramite, t.nombre AS tramite,
       t.costo, t.requiere_pago,
       i.nombre AS institucion, s.codigo_solicitud, s.fecha_registro,
-      s.fecha_limite, s.estado_actual
+      s.fecha_limite, s.estado_actual,
+      cola.posicion_cola, cola.total_cola
     FROM solicitud s
     JOIN ciudadano c ON c.id_ciudadano = s.id_ciudadano
     JOIN tramite t ON t.id_tramite = s.id_tramite
     JOIN institucion i ON i.id_institucion = t.id_institucion
+    LEFT JOIN cola ON cola.id_solicitud = s.id_solicitud
     WHERE c.id_usuario = $1 AND s.id_solicitud = $2
   `, [idUsuario, idSolicitud]);
   if (!r.rowCount) return null;

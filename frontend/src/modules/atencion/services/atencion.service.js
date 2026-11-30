@@ -155,15 +155,3 @@ export async function registrarIntentoPago(idOrden, body, signal) {
   }
   return payload.data;
 }
-export async function finalizarSolicitud(idSolicitud, resultado) {
-  const { data: payload } = await api.post(
-    `/atencion/solicitudes/${idSolicitud}/finalizacion`,
-    { resultado: resultado.trim() }
-  );
-  if (!payload?.success) {
-    throw new Error(
-      payload?.message || "No se pudo finalizar la solicitud."
-    );
-  }
-  return payload.data;
-}

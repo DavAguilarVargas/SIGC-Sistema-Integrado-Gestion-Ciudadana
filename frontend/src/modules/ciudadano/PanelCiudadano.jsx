@@ -1,6 +1,7 @@
-
 import { useMemo, useState } from "react";
 import "./PanelCiudadano.css";
+import NotificacionesCiudadano from "./NotificacionesCiudadano";
+import { useNotificaciones } from "./useNotificaciones";
 
 function obtenerIniciales(nombre = "") {
   return nombre
@@ -22,16 +23,18 @@ function PanelCiudadano({
 }) {
   const [seccion, setSeccion] = useState("inicio");
   const [codigoSeguimiento, setCodigoSeguimiento] = useState("");
+  const avisos = useNotificaciones();
 
   const nombre = usuario?.nombre_usuario || "Ciudadano";
   const iniciales = obtenerIniciales(nombre);
 
   const solicitudesPendientes = useMemo(
     () =>
-      solicitudes.filter((solicitud) =>
-        ["PENDIENTE", "EN_REVISION", "OBSERVADA"].includes(
-          String(solicitud.estado || "").toUpperCase()
-        )
+      solicitudes.filter(
+        (solicitud) =>
+          !["FINALIZADA", "RECHAZADA", "CANCELADA"].includes(
+            String(solicitud.estado || "").toUpperCase()
+          )
       ),
     [solicitudes]
   );
@@ -49,8 +52,6 @@ function PanelCiudadano({
 
     if (!codigo) return;
 
-    // La consulta real se conectará cuando esté disponible
-    // el endpoint de seguimiento del backend.
     setSeccion("seguimiento");
   }
 
@@ -92,6 +93,17 @@ function PanelCiudadano({
             Seguimiento
           </button>
 
+          <button
+            className={seccion === "notificaciones" ? "activo" : ""}
+            onClick={() => setSeccion("notificaciones")}
+          >
+            <span>✉</span>
+            Notificaciones
+            {avisos.noLeidas > 0 && (
+              <span className="ciudadano-nav-badge">{avisos.noLeidas}</span>
+            )}
+          </button>
+
           <span className="ciudadano-nav-label ciudadano-nav-extra">
             TRÁMITES
           </span>
@@ -122,8 +134,14 @@ function PanelCiudadano({
         <header className="ciudadano-topbar">
           <div>
             <span className="ciudadano-breadcrumb">
-              Portal ciudadano / {seccion === "inicio" ? "Inicio" :
-                seccion === "solicitudes" ? "Mis solicitudes" : "Seguimiento"}
+              Portal ciudadano /{" "}
+              {seccion === "inicio"
+                ? "Inicio"
+                : seccion === "solicitudes"
+                  ? "Mis solicitudes"
+                  : seccion === "notificaciones"
+                    ? "Notificaciones"
+                    : "Seguimiento"}
             </span>
           </div>
 
@@ -155,10 +173,10 @@ function PanelCiudadano({
 
               {onContinueTramite && (
                 <button
-                    className="ciudadano-secondary-button"
-                    onClick={onContinueTramite}
+                  className="ciudadano-secondary-button"
+                  onClick={onContinueTramite}
                 >
-                    Continuar trámite pendiente
+                  Continuar trámite pendiente
                 </button>
               )}
             </div>
@@ -218,9 +236,7 @@ function PanelCiudadano({
                   <tbody>
                     {solicitudesRecientes.map((solicitud) => (
                       <tr key={solicitud.id_solicitud}>
-                        <td>
-                          {solicitud.nombre_tramite || "Trámite"}
-                        </td>
+                        <td>{solicitud.nombre_tramite || "Trámite"}</td>
                         <td>{solicitud.codigo || "Pendiente"}</td>
                         <td>
                           <span className="ciudadano-status">
@@ -302,9 +318,7 @@ function PanelCiudadano({
                   <tbody>
                     {solicitudes.map((solicitud) => (
                       <tr key={solicitud.id_solicitud}>
-                        <td>
-                          {solicitud.nombre_tramite || "Trámite"}
-                        </td>
+                        <td>{solicitud.nombre_tramite || "Trámite"}</td>
                         <td>{solicitud.codigo || "Pendiente"}</td>
                         <td>{solicitud.fecha || "No disponible"}</td>
                         <td>
@@ -349,18 +363,14 @@ function PanelCiudadano({
               className="ciudadano-tracking-form"
               onSubmit={buscarSeguimiento}
             >
-              <label htmlFor="codigo-seguimiento">
-                Código de seguimiento
-              </label>
+              <label htmlFor="codigo-seguimiento">Código de seguimiento</label>
               <div className="ciudadano-tracking-input">
                 <input
                   id="codigo-seguimiento"
                   type="text"
                   placeholder="Ej. SIGC-2026-0001"
                   value={codigoSeguimiento}
-                  onChange={(event) =>
-                    setCodigoSeguimiento(event.target.value)
-                  }
+                  onChange={(event) => setCodigoSeguimiento(event.target.value)}
                 />
                 <button type="submit" className="ciudadano-primary-button">
                   Consultar
@@ -377,6 +387,18 @@ function PanelCiudadano({
               </p>
             </div>
           </section>
+        )}
+
+        {seccion === "notificaciones" && (
+          <NotificacionesCiudadano
+            notificaciones={avisos.notificaciones}
+            noLeidas={avisos.noLeidas}
+            cargando={avisos.cargando}
+            error={avisos.error}
+            onMarcarLeida={avisos.marcarLeida}
+            onMarcarTodas={avisos.marcarTodas}
+            onRecargar={avisos.recargar}
+          />
         )}
       </main>
     </div>

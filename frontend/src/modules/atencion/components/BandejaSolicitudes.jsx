@@ -81,6 +81,7 @@ export default function BandejaSolicitudes({
               <tr>
                 <th>Solicitud</th>
                 <th>Trámite e institución</th>
+                <th>Turno</th>
                 <th>Fecha límite</th>
                 <th>Estado</th>
                 <th>Funcionario asignado</th>
@@ -115,6 +116,15 @@ export default function BandejaSolicitudes({
                       <small>
                         {solicitud.institucion || "Institución no disponible"}
                       </small>
+                    </td>
+                    <td>
+                      {solicitud.posicion_cola != null ? (
+                        <strong>
+                          {solicitud.posicion_cola} de {solicitud.total_cola}
+                        </strong>
+                      ) : (
+                        <span className="atencion-unassigned">—</span>
+                      )}
                     </td>
                     <td>{fechaCorta(solicitud.fecha_limite)}</td>
                     <td>
