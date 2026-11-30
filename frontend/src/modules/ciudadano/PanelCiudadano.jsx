@@ -27,14 +27,15 @@ function PanelCiudadano({
   const iniciales = obtenerIniciales(nombre);
 
   const solicitudesPendientes = useMemo(
-    () =>
-      solicitudes.filter((solicitud) =>
-        ["PENDIENTE", "EN_REVISION", "OBSERVADA"].includes(
+  () =>
+    solicitudes.filter(
+      (solicitud) =>
+        !["FINALIZADA", "RECHAZADA", "CANCELADA"].includes(
           String(solicitud.estado || "").toUpperCase()
         )
-      ),
-    [solicitudes]
-  );
+    ),
+  [solicitudes]
+);
 
   const solicitudesRecientes = solicitudes.slice(0, 5);
 
