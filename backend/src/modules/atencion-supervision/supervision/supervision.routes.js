@@ -10,4 +10,10 @@ router.get(
   supervisionController.obtenerIndicadores
 );
 
+router.get(
+  "/reportes",
+  autenticarSesion,
+  supervisionController.obtenerReporteGestion
+);
+
 export default router;

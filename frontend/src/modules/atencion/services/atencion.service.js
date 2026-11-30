@@ -155,3 +155,15 @@ export async function registrarIntentoPago(idOrden, body, signal) {
   }
   return payload.data;
 }
+export async function obtenerReporteGestion(params = {}, signal) {
+  const { data: payload } = await api.get("/atencion/reportes", {
+    params,
+    signal,
+  });
+  if (!payload?.success) {
+    throw new Error(
+      payload?.message || "No se pudo generar el reporte de gestión."
+    );
+  }
+  return payload.data;
+}
