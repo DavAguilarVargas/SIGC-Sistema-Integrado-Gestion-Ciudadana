@@ -94,6 +94,7 @@ export async function asignarSolicitud(idSolicitud, { idFuncionario, motivo }) {
   }
   return payload.data;
 }
+
 export async function obtenerIndicadoresSupervision(signal) {
   const { data: payload } = await api.get("/atencion/indicadores", {
     signal,
@@ -105,6 +106,7 @@ export async function obtenerIndicadoresSupervision(signal) {
   }
   return payload.data;
 }
+
 export async function listarAuditoria(params = {}, signal) {
   const { data: payload } = await api.get("/atencion/auditoria", {
     params,
@@ -117,6 +119,7 @@ export async function listarAuditoria(params = {}, signal) {
   }
   return payload.data;
 }
+
 export async function listarOrdenesCobro(params = {}, signal) {
   const { data: payload } = await api.get("/atencion/ordenes-cobro", {
     params,
@@ -151,6 +154,32 @@ export async function registrarIntentoPago(idOrden, body, signal) {
   if (!payload?.success) {
     throw new Error(
       payload?.message || "No se pudo registrar el intento de pago."
+    );
+  }
+  return payload.data;
+}
+
+export async function finalizarSolicitud(idSolicitud, resultado) {
+  const { data: payload } = await api.post(
+    `/atencion/solicitudes/${idSolicitud}/finalizacion`,
+    { resultado: resultado?.trim() || undefined }
+  );
+  if (!payload?.success) {
+    throw new Error(
+      payload?.message || "No se pudo finalizar la solicitud."
+    );
+  }
+  return payload.data;
+}
+
+export async function obtenerReporteGestion(params = {}, signal) {
+  const { data: payload } = await api.get("/atencion/reportes", {
+    params,
+    signal,
+  });
+  if (!payload?.success) {
+    throw new Error(
+      payload?.message || "No se pudo generar el reporte de gestión."
     );
   }
   return payload.data;
