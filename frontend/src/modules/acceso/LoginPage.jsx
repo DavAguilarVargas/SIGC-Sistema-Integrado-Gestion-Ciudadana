@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { api } from "../../api/http";
+import ModalCiudadaniaDigital from "../../components/ModalCiudadaniaDigital";
+import CapturaSelfieCI from "../../components/CapturaSelfieCI";
 import "./LoginPage.css";
 
 function construirDatosUsuario(usuario, contextoActivo, permisos = []) {
-  const nombre =
-    usuario?.ciudadano?.nombres
-      ? `${usuario.ciudadano.nombres} ${usuario.ciudadano.apellidos || ""}`.trim()
-      : usuario?.nombre_usuario || usuario?.correo || "Usuario";
+  const nombre = usuario?.ciudadano?.nombres
+    ? `${usuario.ciudadano.nombres} ${usuario.ciudadano.apellidos || ""}`.trim()
+    : usuario?.nombre_usuario || usuario?.correo || "Usuario";
 
   const rol = contextoActivo?.rol || "";
   const detalleContexto = [
@@ -40,20 +41,24 @@ function LoginPage({ onBack, onLogin }) {
   const [contrasena, setContrasena] = useState("");
   const [mostrarPassword, setMostrarPassword] = useState(false);
 
-  // Estados registro SEGIP (CU-02)
+  // Modal Ciudadanía Digital (CU-04 + 2FA celular)
+  const [modalCDAbierto, setModalCDAbierto] = useState(false);
+
+  // Estados registro SEGIP + Biometría (CU-02)
   const [regCi, setRegCi] = useState("");
   const [regComplemento, setRegComplemento] = useState("");
   const [regNombres, setRegNombres] = useState("");
   const [regApellidos, setRegApellidos] = useState("");
   const [regFechaNacimiento, setRegFechaNacimiento] = useState("");
   const [regCorreo, setRegCorreo] = useState("");
+  const [regCelular, setRegCelular] = useState("");
   const [regUsuario, setRegUsuario] = useState("");
   const [regContrasena, setRegContrasena] = useState("");
+  const [captchaToken, setCaptchaToken] = useState("");
 
-  // Estados Ciudadania Digital (CU-04)
-  const [cdCi, setCdCi] = useState("");
-  const [cdComplemento, setCdComplemento] = useState("");
-  const [cdPin, setCdPin] = useState("123456");
+  // Paso 2 del registro: prueba de vida biométrica (Selfie + CI)
+  const [pasoRegistro, setPasoRegistro] = useState("datos"); // "datos" | "biometria"
+  const [idSolicitudRegistro, setIdSolicitudRegistro] = useState(null);
 
   // Selector de contexto
   const [paso, setPaso] = useState("credenciales"); // "credenciales" | "contexto"
@@ -65,9 +70,53 @@ function LoginPage({ onBack, onLogin }) {
   const [error, setError] = useState("");
   const [avisoExito, setAvisoExito] = useState("");
 
+  // ============================================================
+  // LIMPIEZA INMEDIATA DE DATOS SENSIBLES EN MEMORIA
+  // ============================================================
+  function limpiarDatosRegistro() {
+    setRegCi("");
+    setRegComplemento("");
+    setRegNombres("");
+    setRegApellidos("");
+    setRegFechaNacimiento("");
+    setRegCorreo("");
+    setRegCelular("");
+    setRegUsuario("");
+    setRegContrasena("");
+    setCaptchaToken("");
+    setIdSolicitudRegistro(null);
+    setPasoRegistro("datos");
+  }
+
+  // Limpiar memoria al salir/desmontar la vista
+  useEffect(() => {
+    return () => {
+      limpiarDatosRegistro();
+      setContrasena("");
+    };
+  }, []);
+
   function cambiarModo(nuevoModo) {
+    if (modo === "registro" && nuevoModo !== "registro") {
+      limpiarDatosRegistro();
+    }
     setModo(nuevoModo);
     setPaso("credenciales");
+    setError("");
+    setAvisoExito("");
+  }
+
+  function manejarVolverPortal() {
+    limpiarDatosRegistro();
+    setContrasena("");
+    if (typeof onBack === "function") {
+      onBack();
+    }
+  }
+
+  function cancelarVerificacionBiometrica() {
+    setIdSolicitudRegistro(null);
+    setPasoRegistro("datos");
     setError("");
     setAvisoExito("");
   }
@@ -166,6 +215,7 @@ function LoginPage({ onBack, onLogin }) {
         throw new Error(payload?.message || "No fue posible iniciar sesión.");
       }
 
+      setContrasena("");
       await procesarRespuestaAutenticacion(payload);
     } catch (err) {
       setError(
@@ -178,6 +228,7 @@ function LoginPage({ onBack, onLogin }) {
     }
   }
 
+  // PASO 1 DEL REGISTRO: Validación SEGIP + vinculación de celular
   async function manejarRegistroSegip(event) {
     event.preventDefault();
     setEnviando(true);
@@ -185,71 +236,138 @@ function LoginPage({ onBack, onLogin }) {
     setAvisoExito("");
 
     try {
-      const { data: payload } = await api.post("/acceso/registro", {
+      const { data: payload } = await api.post("/acceso/registro/iniciar", {
         numero_documento: regCi.trim(),
         complemento: regComplemento.trim(),
         nombres: regNombres.trim(),
         apellidos: regApellidos.trim(),
         fecha_nacimiento: regFechaNacimiento,
         correo: regCorreo.trim(),
+        celular: regCelular.trim(),
         nombre_usuario: regUsuario.trim(),
         contrasena: regContrasena,
+        captcha_token: captchaToken || "dev-turnstile-token",
       });
 
-      if (!payload?.success || !payload?.data) {
+      const idSolicitud =
+        payload?.data?.id_solicitud || payload?.id_solicitud;
+
+      if (!payload?.success || !idSolicitud) {
         throw new Error(
-          payload?.message || "No fue posible verificar tu identidad con SEGIP."
+          payload?.message ||
+            "No se pudo verificar la identidad con los datos ingresados."
         );
       }
 
+      // Borramos contraseña de memoria apenas se crea la solicitud pendiente
+      setRegContrasena("");
+      setIdSolicitudRegistro(idSolicitud);
+      setPasoRegistro("biometria");
       setAvisoExito(
-        payload.message || "Cuenta ciudadana verificada y registrada."
+        payload?.data?.mensaje ||
+          payload?.message ||
+          "Identidad SEGIP validada. Toma una fotografía en vivo sosteniendo tu Cédula de Identidad."
       );
-      await procesarRespuestaAutenticacion(payload);
     } catch (err) {
       setError(
         err?.response?.data?.message ||
           err?.message ||
-          "No se pudo completar la validación con SEGIP."
+          "No se pudo verificar la identidad con los datos ingresados."
       );
     } finally {
       setEnviando(false);
     }
   }
 
-  async function manejarCiudadaniaDigital(event) {
-    event.preventDefault();
-    if (!cdCi.trim()) {
-      setError("Ingresa tu Cédula de Identidad para validar con Ciudadanía Digital.");
-      return;
-    }
-
+  // PASO 2 DEL REGISTRO: Confirmación biométrica (Selfie + CI)
+  async function manejarConfirmarBiometria(fotoBlob) {
     setEnviando(true);
     setError("");
-    setAvisoExito("");
 
     try {
-      const { data: payload } = await api.post("/acceso/ciudadania-digital", {
-        numero_documento: cdCi.trim(),
-        complemento: cdComplemento.trim(),
-        pin_ciudadania: cdPin.trim(),
-      });
+      const formData = new FormData();
+      formData.append("id_solicitud", idSolicitudRegistro);
+      formData.append("selfie_ci", fotoBlob, "verificacion_biometrica.jpg");
+
+      const { data: payload } = await api.post(
+        "/acceso/registro/confirmar",
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } }
+      );
 
       if (!payload?.success || !payload?.data) {
         throw new Error(
-          payload?.message || "No fue posible autenticar con Ciudadanía Digital."
+          payload?.message ||
+            "No fue posible verificar la captura biométrica."
         );
       }
 
+      limpiarDatosRegistro();
+      setAvisoExito(payload.message);
       await procesarRespuestaAutenticacion(payload);
     } catch (err) {
       setError(
         err?.response?.data?.message ||
           err?.message ||
-          "No fue posible validar tu identidad en Ciudadanía Digital."
+          "No fue posible completar la verificación biométrica."
       );
+      if (err?.response?.status === 410) {
+        cancelarVerificacionBiometrica();
+      }
     } finally {
       setEnviando(false);
+    }
+  }
+
+  // PASO 1 CIUDADANÍA DIGITAL: Valida padrón + registro en BD + envía PIN al celular
+  async function manejarPrevalidarCiudadaniaDigital(payload) {
+    try {
+      const { data: respuesta } = await api.post(
+        "/acceso/ciudadania-digital/iniciar",
+        payload
+      );
+
+      if (!respuesta?.success || !respuesta?.data?.id_desafio) {
+        throw new Error(
+          respuesta?.message ||
+            "No se pudo verificar la identidad con Ciudadanía Digital."
+        );
+      }
+
+      return respuesta.data;
+    } catch (err) {
+      throw new Error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "No fue posible validar tu identidad en Ciudadanía Digital."
+      );
+    }
+  }
+
+  // PASO 2 CIUDADANÍA DIGITAL: Confirma PIN OTP enviado al celular
+  async function manejarAutorizarCiudadaniaDigital(payloadOtp) {
+    try {
+      const { data: respuesta } = await api.post(
+        "/acceso/ciudadania-digital/confirmar",
+        payloadOtp
+      );
+
+      if (!respuesta?.success || !respuesta?.data) {
+        throw new Error(
+          respuesta?.message || "Código de verificación incorrecto."
+        );
+      }
+
+      setModalCDAbierto(false);
+      await procesarRespuestaAutenticacion(respuesta);
+    } catch (err) {
+      const error = new Error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "No fue posible confirmar el código."
+      );
+      error.status = err?.response?.status;
+      throw error;
     }
   }
 
@@ -269,7 +387,7 @@ function LoginPage({ onBack, onLogin }) {
           <button
             className="access-brand"
             type="button"
-            onClick={onBack}
+            onClick={manejarVolverPortal}
             aria-label="Volver al portal ciudadano"
           >
             <span className="access-brand__symbol">S</span>
@@ -280,7 +398,9 @@ function LoginPage({ onBack, onLogin }) {
             </span>
           </button>
 
-          <span className="access-header__label">Portal ciudadano e institucional</span>
+          <span className="access-header__label">
+            Portal ciudadano e institucional
+          </span>
         </header>
 
         <section className="access-layout">
@@ -298,23 +418,24 @@ function LoginPage({ onBack, onLogin }) {
 
             <p className="access-intro__description">
               Inicia sesión con tu cuenta SIGC, regístrate validando tu Cédula de
-              Identidad con SEGIP o ingresa mediante Ciudadanía Digital.
+              Identidad con SEGIP y biometría o ingresa mediante Ciudadanía
+              Digital.
             </p>
 
             <div className="access-intro__features">
               <div>
                 <span className="access-feature__number">01</span>
                 <span>
-                  <strong>Identidad SEGIP</strong>
-                  <small>Contrastación de CI en el registro ciudadano</small>
+                  <strong>Identidad SEGIP + Biometría</strong>
+                  <small>Prueba de vida con CI y vinculación celular</small>
                 </span>
               </div>
 
               <div>
                 <span className="access-feature__number">02</span>
                 <span>
-                  <strong>Ciudadanía Digital</strong>
-                  <small>Homologación directa por Cédula de Identidad</small>
+                  <strong>Ciudadanía Digital + PIN 2FA</strong>
+                  <small>Verificación en 2 pasos al celular registrado</small>
                 </span>
               </div>
 
@@ -350,9 +471,7 @@ function LoginPage({ onBack, onLogin }) {
                     role="tab"
                     aria-selected={modo === "login"}
                     className={
-                      modo === "login"
-                        ? "access-submit"
-                        : "access-back"
+                      modo === "login" ? "access-submit" : "access-back"
                     }
                     style={{
                       width: "auto",
@@ -371,9 +490,7 @@ function LoginPage({ onBack, onLogin }) {
                     role="tab"
                     aria-selected={modo === "registro"}
                     className={
-                      modo === "registro"
-                        ? "access-submit"
-                        : "access-back"
+                      modo === "registro" ? "access-submit" : "access-back"
                     }
                     style={{
                       width: "auto",
@@ -392,9 +509,7 @@ function LoginPage({ onBack, onLogin }) {
                     role="tab"
                     aria-selected={modo === "ciudadania"}
                     className={
-                      modo === "ciudadania"
-                        ? "access-submit"
-                        : "access-back"
+                      modo === "ciudadania" ? "access-submit" : "access-back"
                     }
                     style={{
                       width: "auto",
@@ -417,8 +532,8 @@ function LoginPage({ onBack, onLogin }) {
                       </span>
                       <h2>Iniciar sesión</h2>
                       <p>
-                        Ingresa tu usuario o correo y contraseña registrados en el
-                        sistema.
+                        Ingresa tu usuario o correo y contraseña registrados en
+                        el sistema.
                       </p>
                     </div>
 
@@ -428,7 +543,9 @@ function LoginPage({ onBack, onLogin }) {
                         <input
                           type="text"
                           value={identificador}
-                          onChange={(event) => setIdentificador(event.target.value)}
+                          onChange={(event) =>
+                            setIdentificador(event.target.value)
+                          }
                           placeholder="Ej. ciudadano o correo@ejemplo.com"
                           autoComplete="username"
                           maxLength={120}
@@ -444,7 +561,9 @@ function LoginPage({ onBack, onLogin }) {
                           <input
                             type={mostrarPassword ? "text" : "password"}
                             value={contrasena}
-                            onChange={(event) => setContrasena(event.target.value)}
+                            onChange={(event) =>
+                              setContrasena(event.target.value)
+                            }
                             placeholder="Ingresa tu contraseña"
                             autoComplete="current-password"
                             disabled={enviando}
@@ -453,7 +572,9 @@ function LoginPage({ onBack, onLogin }) {
 
                           <button
                             type="button"
-                            onClick={() => setMostrarPassword((actual) => !actual)}
+                            onClick={() =>
+                              setMostrarPassword((actual) => !actual)
+                            }
                             disabled={enviando}
                           >
                             {mostrarPassword ? "Ocultar" : "Mostrar"}
@@ -479,20 +600,24 @@ function LoginPage({ onBack, onLogin }) {
                   </>
                 )}
 
-                {modo === "registro" && (
+                {modo === "registro" && pasoRegistro === "datos" && (
                   <>
                     <div className="access-form-heading">
                       <span className="access-form-heading__eyebrow">
-                        VALIDACIÓN CIVIL SEGIP
+                        PASO 1 DE 2 · VALIDACIÓN CIVIL SEGIP
                       </span>
                       <h2>Registro ciudadano</h2>
                       <p>
-                        Contrastamos tu Cédula de Identidad con SEGIP antes de
-                        habilitar tu cuenta ciudadana.
+                        Contrastamos tu Cédula de Identidad con SEGIP y
+                        vincularemos tu número de celular para verificación en 2
+                        pasos.
                       </p>
                     </div>
 
-                    <form className="access-form" onSubmit={manejarRegistroSegip}>
+                    <form
+                      className="access-form"
+                      onSubmit={manejarRegistroSegip}
+                    >
                       <div
                         style={{
                           display: "grid",
@@ -538,7 +663,7 @@ function LoginPage({ onBack, onLogin }) {
                             type="text"
                             value={regNombres}
                             onChange={(e) => setRegNombres(e.target.value)}
-                            placeholder="Ej. Camila Fernanda"
+                            placeholder="Ej. Carlos Eduardo"
                             disabled={enviando}
                             required
                           />
@@ -550,7 +675,7 @@ function LoginPage({ onBack, onLogin }) {
                             type="text"
                             value={regApellidos}
                             onChange={(e) => setRegApellidos(e.target.value)}
-                            placeholder="Ej. Mendoza Quispe"
+                            placeholder="Ej. Mendoza Rojas"
                             disabled={enviando}
                             required
                           />
@@ -569,7 +694,9 @@ function LoginPage({ onBack, onLogin }) {
                           <input
                             type="date"
                             value={regFechaNacimiento}
-                            onChange={(e) => setRegFechaNacimiento(e.target.value)}
+                            onChange={(e) =>
+                              setRegFechaNacimiento(e.target.value)
+                            }
                             disabled={enviando}
                             required
                           />
@@ -587,17 +714,43 @@ function LoginPage({ onBack, onLogin }) {
                         </label>
                       </div>
 
-                      <label className="access-field">
-                        <span>Correo electrónico *</span>
-                        <input
-                          type="email"
-                          value={regCorreo}
-                          onChange={(e) => setRegCorreo(e.target.value)}
-                          placeholder="ciudadano@ejemplo.com"
-                          disabled={enviando}
-                          required
-                        />
-                      </label>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1.2fr 1fr",
+                          gap: "10px",
+                        }}
+                      >
+                        <label className="access-field">
+                          <span>Correo electrónico *</span>
+                          <input
+                            type="email"
+                            value={regCorreo}
+                            onChange={(e) => setRegCorreo(e.target.value)}
+                            placeholder="ciudadano@ejemplo.com"
+                            disabled={enviando}
+                            required
+                          />
+                        </label>
+
+                        <label className="access-field">
+                          <span>Número de celular *</span>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={12}
+                            value={regCelular}
+                            onChange={(e) =>
+                              setRegCelular(
+                                e.target.value.replace(/[^\d+]/g, "")
+                              )
+                            }
+                            placeholder="Ej. 71234567"
+                            disabled={enviando}
+                            required
+                          />
+                        </label>
+                      </div>
 
                       <label className="access-field">
                         <span>Contraseña (mínimo 8 caracteres) *</span>
@@ -607,6 +760,7 @@ function LoginPage({ onBack, onLogin }) {
                           onChange={(e) => setRegContrasena(e.target.value)}
                           placeholder="Crea una contraseña segura"
                           minLength={8}
+                          autoComplete="new-password"
                           disabled={enviando}
                           required
                         />
@@ -618,12 +772,6 @@ function LoginPage({ onBack, onLogin }) {
                         </div>
                       )}
 
-                      {avisoExito && (
-                        <div className="access-demo-notice" role="status">
-                          <p>{avisoExito}</p>
-                        </div>
-                      )}
-
                       <button
                         className="access-submit"
                         type="submit"
@@ -631,10 +779,51 @@ function LoginPage({ onBack, onLogin }) {
                       >
                         {enviando
                           ? "Contrastando con SEGIP..."
-                          : "Verificar con SEGIP y crear cuenta"}
+                          : "Verificar identidad y continuar"}
                         <span aria-hidden="true">→</span>
                       </button>
                     </form>
+                  </>
+                )}
+
+                {modo === "registro" && pasoRegistro === "biometria" && (
+                  <>
+                    <div className="access-form-heading">
+                      <span className="access-form-heading__eyebrow">
+                        PASO 2 DE 2 · BIOMETRÍA DOCUMENTAL
+                      </span>
+                      <h2>Verificación en vivo</h2>
+                      <p>
+                        Captura una fotografía en vivo sosteniendo el anverso de
+                        tu Cédula de Identidad para activar tu cuenta.
+                      </p>
+                    </div>
+
+                    {avisoExito && (
+                      <div
+                        className="access-demo-notice"
+                        role="status"
+                        style={{ marginBottom: "12px" }}
+                      >
+                        <p>{avisoExito}</p>
+                      </div>
+                    )}
+
+                    {error && (
+                      <div
+                        className="access-alert"
+                        role="alert"
+                        style={{ marginBottom: "12px" }}
+                      >
+                        {error}
+                      </div>
+                    )}
+
+                    <CapturaSelfieCI
+                      onConfirmarCaptura={manejarConfirmarBiometria}
+                      onCancelar={cancelarVerificacionBiometrica}
+                      enviando={enviando}
+                    />
                   </>
                 )}
 
@@ -646,84 +835,41 @@ function LoginPage({ onBack, onLogin }) {
                       </span>
                       <h2>Ciudadanía Digital</h2>
                       <p>
-                        Ingresa con tu identidad digital. Si ya tienes cuenta
-                        registrada en SIGC con tu CI, se vinculará
-                        automáticamente.
+                        Ingresa con tu identidad digital. Se verificará tu
+                        registro previo en SIGC y se enviará un PIN de 6 dígitos
+                        a tu celular vinculado.
                       </p>
                     </div>
 
-                    <form
-                      className="access-form"
-                      onSubmit={manejarCiudadaniaDigital}
-                    >
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "2fr 1fr",
-                          gap: "10px",
-                        }}
-                      >
-                        <label className="access-field">
-                          <span>Cédula de Identidad (CI) *</span>
-                          <input
-                            type="text"
-                            value={cdCi}
-                            onChange={(e) => setCdCi(e.target.value)}
-                            placeholder="Ej. 8349201"
-                            disabled={enviando}
-                            required
-                          />
-                        </label>
-
-                        <label className="access-field">
-                          <span>Complemento</span>
-                          <input
-                            type="text"
-                            value={cdComplemento}
-                            onChange={(e) => setCdComplemento(e.target.value)}
-                            placeholder="Opcional"
-                            maxLength={3}
-                            disabled={enviando}
-                          />
-                        </label>
+                    {error && (
+                      <div className="access-alert" role="alert">
+                        {error}
                       </div>
+                    )}
 
-                      <label className="access-field">
-                        <span>PIN de verificación Ciudadanía Digital *</span>
-                        <input
-                          type="password"
-                          value={cdPin}
-                          onChange={(e) => setCdPin(e.target.value)}
-                          placeholder="PIN demo: 123456"
-                          disabled={enviando}
-                          required
-                        />
-                      </label>
+                    <button
+                      type="button"
+                      className="access-submit"
+                      onClick={() => setModalCDAbierto(true)}
+                      disabled={enviando}
+                    >
+                      Ingresar con Ciudadanía Digital
+                      <span aria-hidden="true">→</span>
+                    </button>
 
-                      {error && (
-                        <div className="access-alert" role="alert">
-                          {error}
-                        </div>
-                      )}
-
-                      <button
-                        className="access-submit"
-                        type="submit"
-                        disabled={enviando}
-                      >
-                        {enviando
-                          ? "Validando Ciudadanía Digital..."
-                          : "Ingresar con Ciudadanía Digital"}
-                        <span aria-hidden="true">→</span>
-                      </button>
-                    </form>
+                    <ModalCiudadaniaDigital
+                      abierto={modalCDAbierto}
+                      onCerrar={() => setModalCDAbierto(false)}
+                      onPrevalidar={manejarPrevalidarCiudadaniaDigital}
+                      onAutorizar={manejarAutorizarCiudadaniaDigital}
+                    />
 
                     <div className="access-demo-notice">
                       <span aria-hidden="true">ⓘ</span>
                       <p>
-                        <strong>Homologación por CI:</strong> Si aún no
-                        registraste tu cuenta en SIGC, completa primero el
-                        registro validado con SEGIP.
+                        <strong>Seguridad anti-suplantación:</strong> Debes
+                        contar con una cuenta previamente validada en SIGC y
+                        confirmar el código SMS/WhatsApp enviado a tu celular.
                       </p>
                     </div>
                   </>
@@ -735,14 +881,13 @@ function LoginPage({ onBack, onLogin }) {
                   <span className="access-form-heading__eyebrow">
                     CONTEXTO OPERATIVO
                   </span>
-                  <h2>Selecciona tu contexto</h2>
+                  <h2>Selecciona tu rol de acceso</h2>
                   <p>
-                    Sesión iniciada como{" "}
+                    Hola{" "}
                     <strong>
-                      {usuarioAutenticado?.nombre_usuario ||
-                        usuarioAutenticado?.correo}
+                      {usuarioAutenticado?.nombre_usuario || "usuario"}
                     </strong>
-                    . Elige el rol y alcance para trabajar.
+                    , elige el perfil con el que deseas operar en esta sesión.
                   </p>
                 </div>
 
@@ -750,15 +895,19 @@ function LoginPage({ onBack, onLogin }) {
                   className="access-form"
                   onSubmit={manejarConfirmarContexto}
                 >
-                  <fieldset className="access-profiles">
-                    <legend>Contextos disponibles</legend>
-
-                    <div className="access-profiles__grid">
+                  <label className="access-field">
+                    <span>Rol / Contexto asignado *</span>
+                    <select
+                      value={idUsuarioRolSeleccionado}
+                      onChange={(e) =>
+                        setIdUsuarioRolSeleccionado(e.target.value)
+                      }
+                      disabled={enviando}
+                      required
+                    >
                       {contextos.map((ctx) => {
-                        const valor = String(ctx.id_usuario_rol);
-                        const activo = idUsuarioRolSeleccionado === valor;
-                        const subtitulo = [
-                          ctx.alcance,
+                        const etiqueta = [
+                          ctx.rol,
                           ctx.institucion,
                           ctx.unidad,
                         ]
@@ -766,31 +915,16 @@ function LoginPage({ onBack, onLogin }) {
                           .join(" · ");
 
                         return (
-                          <button
+                          <option
                             key={ctx.id_usuario_rol}
-                            type="button"
-                            className={`access-profile ${
-                              activo ? "access-profile--active" : ""
-                            }`}
-                            onClick={() => setIdUsuarioRolSeleccionado(valor)}
-                            aria-pressed={activo}
-                            disabled={enviando}
+                            value={String(ctx.id_usuario_rol)}
                           >
-                            <span className="access-profile__initial">
-                              {(ctx.rol || "C").charAt(0).toUpperCase()}
-                            </span>
-
-                            <span className="access-profile__content">
-                              <strong>{ctx.rol}</strong>
-                              <small>{subtitulo || "Contexto autorizado"}</small>
-                            </span>
-
-                            <span className="access-profile__indicator" />
-                          </button>
+                            {etiqueta || `Rol #${ctx.id_usuario_rol}`}
+                          </option>
                         );
                       })}
-                    </div>
-                  </fieldset>
+                    </select>
+                  </label>
 
                   {error && (
                     <div className="access-alert" role="alert">
@@ -803,7 +937,7 @@ function LoginPage({ onBack, onLogin }) {
                     type="submit"
                     disabled={enviando}
                   >
-                    {enviando ? "Activando..." : "Ingresar a la plataforma"}
+                    {enviando ? "Activando contexto..." : "Ingresar al sistema"}
                     <span aria-hidden="true">→</span>
                   </button>
 
@@ -821,22 +955,8 @@ function LoginPage({ onBack, onLogin }) {
                 </form>
               </>
             )}
-
-            <button
-              className="access-back"
-              type="button"
-              onClick={onBack}
-              disabled={enviando}
-            >
-              ← Volver al portal ciudadano
-            </button>
           </div>
         </section>
-
-        <footer className="access-footer">
-          <span>SIGC · PLATAFORMA INSTITUCIONAL</span>
-          <span>SIGC © 2026</span>
-        </footer>
       </div>
     </main>
   );

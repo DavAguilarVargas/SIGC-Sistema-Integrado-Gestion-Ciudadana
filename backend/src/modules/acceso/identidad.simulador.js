@@ -1,85 +1,139 @@
+import { createHash } from "node:crypto";
 // ============================================================
-// ADAPTADOR DE IDENTIDAD EXTERNA (SEGIP / CIUDADANIA DIGITAL)
-// RNF-13: Simulador academico desacoplado de la logica central
+// ADAPTADOR UNIFICADO DE IDENTIDAD (SEGIP / CIUDADANIA DIGITAL)
+// Fuente única de verdad para prevalidación, registro y OAuth CD
 // ============================================================
+const PADRON_UNIFICADO = [
 
-const PADRON_SEGIP_SIMULADO = new Map([
-  [
-    "8349201",
-    {
-      numero_documento: "8349201",
-      complemento: "",
-      nombres: "Camila Fernanda",
-      apellidos: "Mendoza Quispe",
-      fecha_nacimiento: "1998-05-14",
-      estado_registro: "VIGENTE",
-    },
-  ],
-  [
-    "9120458",
-    {
-      numero_documento: "9120458",
-      complemento: "",
-      nombres: "Diego Alejandro",
-      apellidos: "Vargas Mamani",
-      fecha_nacimiento: "1995-11-03",
-      estado_registro: "VIGENTE",
-    },
-  ],
-  [
-    "7451890",
-    {
-      numero_documento: "7451890",
-      complemento: "1L",
-      nombres: "Valeria Sofia",
-      apellidos: "Choque Condori",
-      fecha_nacimiento: "2000-02-22",
-      estado_registro: "VIGENTE",
-    },
-  ],
-  [
-    "6543210",
-    {
-      numero_documento: "6543210",
-      complemento: "",
-      nombres: "Carlos Alberto",
-      apellidos: "Rojas Torrico",
-      fecha_nacimiento: "1990-08-19",
-      estado_registro: "VIGENTE",
-    },
-  ],
-]);
+  {
+    numero_documento: "8349201",
+    complemento: "",
+    nombres: "Carlos Eduardo",
+    apellidos: "Mendoza Rojas",
+    fecha_nacimiento: "1994-05-18",
+    fecha_vencimiento: "2029-05-18",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-8349201",
+    pin_ciudadania: "123456",
+    nivel_verificacion: "ALTO",
+    correo_cd: "carlos.mendoza@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+  {
+    numero_documento: "4567890",
+    complemento: "1A",
+    nombres: "Valeria Sofía",
+    apellidos: "Quispe Mamani",
+    fecha_nacimiento: "1998-11-02",
+    fecha_vencimiento: "2028-11-02",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-4567890-1A",
+    pin_ciudadania: "12345678",
+    nivel_verificacion: "ALTO",
+    correo_cd: "valeria.quispe@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+  {
+    numero_documento: "9120458",
+    complemento: "",
+    nombres: "Diego Alejandro",
+    apellidos: "Vargas Mamani",
+    fecha_nacimiento: "1995-11-03",
+    fecha_vencimiento: "2030-11-03",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-9120458",
+    pin_ciudadania: "123456",
+    nivel_verificacion: "ALTO",
+    correo_cd: "diego.vargas@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+  {
+    numero_documento: "7451890",
+    complemento: "1L",
+    nombres: "Valeria Sofia",
+    apellidos: "Choque Condori",
+    fecha_nacimiento: "2000-02-22",
+    fecha_vencimiento: "2029-02-22",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: false,
+    identificador_cd: null,
+    pin_ciudadania: null,
+    nivel_verificacion: null,
+    correo_cd: null,
+  },
+  {
+    numero_documento: "6543210",
+    complemento: "",
+    nombres: "Carlos Alberto",
+    apellidos: "Rojas Torrico",
+    fecha_nacimiento: "1990-08-19",
+    fecha_vencimiento: "2028-08-19",
+    estado: "VIGENTE",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-6543210",
+    pin_ciudadania: "123456",
+    nivel_verificacion: "ALTO",
+    correo_cd: "carlos.rojas@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+  {
+    numero_documento: "7123456",
+    complemento: "",
+    nombres: "Jorge Luis",
+    apellidos: "Torrez Vargas",
+    fecha_nacimiento: "1985-03-10",
+    fecha_vencimiento: "2024-03-10",
+    estado: "CADUCADO",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-7123456",
+    pin_ciudadania: "123456",
+    nivel_verificacion: "ALTO",
+    correo_cd: "jorge.torrez@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+  {
+    numero_documento: "6123456",
+    complemento: "",
+    nombres: "Ana María",
+    apellidos: "Flores Condori",
+    fecha_nacimiento: "1990-08-22",
+    fecha_vencimiento: "2027-08-22",
+    estado: "OBSERVADO",
+    motivo_observacion: "Duplicidad de registro en trámite de saneamiento.",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-6123456",
+    pin_ciudadania: "123456",
+    nivel_verificacion: "ALTO",
+    correo_cd: "ana.flores@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+  {
+    numero_documento: "5123456",
+    complemento: "",
+    nombres: "Roberto",
+    apellidos: "Gutiérrez Arce",
+    fecha_nacimiento: "1952-01-15",
+    fecha_vencimiento: "2026-01-15",
+    estado: "FALLECIDO",
+    tiene_ciudadania_digital: true,
+    identificador_cd: "CD-BO-5123456",
+    pin_ciudadania: "123456",
+    nivel_verificacion: "ALTO",
+    correo_cd: "roberto.gutierrez@ciudadaniadigital.gob.bo",
+    celular_cd: "+59173700152",
+  },
+];
 
-// Cuentas preautorizadas en el simulador de Ciudadania Digital (AGETIC)
-const CUENTAS_CIUDADANIA_DIGITAL_SIMULADAS = new Map([
-  [
-    "8349201",
-    {
-      identificador_cd: "CD-BO-8349201",
-      numero_documento: "8349201",
-      nivel_verificacion: "ALTO",
-      pin_demo: "123456",
-    },
-  ],
-  [
-    "9120458",
-    {
-      identificador_cd: "CD-BO-9120458",
-      numero_documento: "9120458",
-      nivel_verificacion: "ALTO",
-      pin_demo: "123456",
-    },
-  ],
-  [
-    "0000000",
-    {
-      identificador_cd: "CD-BO-0000000",
-      numero_documento: "0000000",
-      nivel_verificacion: "ALTO",
-      pin_demo: "123456",
-    },
-  ],
-]);
+class ErrorIdentidad extends Error {
+  constructor(message, statusCode = 400, codigo = "IDENTIDAD_ERROR") {
+    super(message);
+    this.statusCode = statusCode;
+    this.codigo = codigo;
+  }
+}
 
 export function normalizarDocumento(numeroDocumento, complemento = "") {
   const base = String(numeroDocumento || "")
@@ -94,9 +148,126 @@ export function normalizarDocumento(numeroDocumento, complemento = "") {
   return comp ? `${base}-${comp}` : base;
 }
 
+function normalizarTextoComparacion(texto) {
+  return String(texto || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+function buscarYValidarEstadoPadron(numeroDocumento, complemento = "") {
+  const docLimpio = String(numeroDocumento || "")
+    .trim()
+    .toUpperCase();
+  const compLimpio = String(complemento || "")
+    .trim()
+    .toUpperCase();
+
+  if (!/^[0-9]{5,12}$/.test(docLimpio)) {
+    throw new ErrorIdentidad(
+      "La Cédula de Identidad debe contener entre 5 y 12 dígitos numéricos.",
+      400,
+      "CI_FORMATO_INVALIDO"
+    );
+  }
+
+  if (compLimpio && !/^[A-Z0-9]{1,3}$/.test(compLimpio)) {
+    throw new ErrorIdentidad(
+      "El complemento debe tener entre 1 y 3 caracteres alfanuméricos.",
+      400,
+      "COMPLEMENTO_INVALIDO"
+    );
+  }
+
+  const ciudadano = PADRON_UNIFICADO.find(
+    (c) =>
+      c.numero_documento === docLimpio &&
+      (c.complemento || "").toUpperCase() === compLimpio
+  );
+
+  if (!ciudadano) {
+    throw new ErrorIdentidad(
+      "No se encontró un registro en el padrón del SEGIP con esa Cédula de Identidad y complemento.",
+      404,
+      "CI_NO_ENCONTRADO"
+    );
+  }
+
+  // Evaluar FALLECIDO antes que vencimiento de fecha
+  if (ciudadano.estado === "FALLECIDO") {
+    throw new ErrorIdentidad(
+      "El documento ingresado corresponde a una persona registrada como fallecida en el padrón.",
+      403,
+      "CI_FALLECIDO"
+    );
+  }
+
+  if (ciudadano.estado === "OBSERVADO") {
+    throw new ErrorIdentidad(
+      `Tu Cédula de Identidad presenta una observación en el SEGIP: ${ciudadano.motivo_observacion}`,
+      403,
+      "CI_OBSERVADO"
+    );
+  }
+
+  const hoy = new Date().toISOString().split("T")[0];
+  if (ciudadano.estado === "CADUCADO" || ciudadano.fecha_vencimiento < hoy) {
+    throw new ErrorIdentidad(
+      `Tu Cédula de Identidad caducó el ${ciudadano.fecha_vencimiento}. Debes renovarla en el SEGIP para continuar.`,
+      403,
+      "CI_CADUCADO"
+    );
+  }
+
+  return ciudadano;
+}
+
 /**
- * CU-02 / RN-03 / CP-01 / CP-02:
- * Contrastacion de identidad contra el servicio simulado SEGIP.
+ * 1. PREVALIDACIÓN MODAL CIUDADANÍA DIGITAL (usado por acceso.controller.js)
+ */
+export function validarIdentidadSEGIP({
+  numero_documento,
+  complemento = "",
+  pin_ciudadania,
+}) {
+  const ciudadano = buscarYValidarEstadoPadron(numero_documento, complemento);
+  const pinLimpio = String(pin_ciudadania || "").trim();
+
+  if (!ciudadano.tiene_ciudadania_digital) {
+    throw new ErrorIdentidad(
+      "Esta Cédula de Identidad no tiene una cuenta activa en Ciudadanía Digital.",
+      403,
+      "SIN_CIUDADANIA_DIGITAL"
+    );
+  }
+
+  if (!pinLimpio || pinLimpio !== ciudadano.pin_ciudadania) {
+    throw new ErrorIdentidad(
+      "El PIN o contraseña de Ciudadanía Digital es incorrecto.",
+      401,
+      "PIN_INCORRECTO"
+    );
+  }
+
+  return {
+    documento: normalizarDocumento(
+      ciudadano.numero_documento,
+      ciudadano.complemento
+    ),
+    numero_documento: ciudadano.numero_documento,
+    complemento: ciudadano.complemento,
+    nombres: ciudadano.nombres,
+    apellidos: ciudadano.apellidos,
+    fecha_nacimiento: ciudadano.fecha_nacimiento,
+    estado_segip: ciudadano.estado,
+    nivel_verificacion: ciudadano.nivel_verificacion,
+  };
+}
+
+/**
+ * 2. CONTRASTACIÓN CIVIL SEGIP PARA REGISTRO (usado por acceso.service.js)
  */
 export async function verificarIdentidadSegip({
   numeroDocumento,
@@ -105,148 +276,143 @@ export async function verificarIdentidadSegip({
   apellidos,
   fechaNacimiento,
 }) {
-  const baseDoc = String(numeroDocumento || "").trim().toUpperCase();
-  const compDoc = String(complemento || "").trim().toUpperCase();
-
-  if (!/^[0-9]{5,12}$/.test(baseDoc)) {
-    return {
-      verificado: false,
-      codigo: "SEGIP_FORMATO_INVALIDO",
-      mensaje:
-        "SEGIP: El numero de Cedula de Identidad debe contener entre 5 y 12 digitos.",
-    };
-  }
-
-  if (compDoc && !/^[A-Z0-9]{1,3}$/.test(compDoc)) {
-    return {
-      verificado: false,
-      codigo: "SEGIP_COMPLEMENTO_INVALIDO",
-      mensaje: "SEGIP: El complemento del documento no tiene un formato valido.",
-    };
-  }
-
   const fechaIso = String(fechaNacimiento || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaIso)) {
     return {
       verificado: false,
       codigo: "SEGIP_FECHA_INVALIDA",
-      mensaje: "SEGIP: La fecha de nacimiento es obligatoria (AAAA-MM-DD).",
+      mensaje: "La fecha de nacimiento es obligatoria (AAAA-MM-DD).",
     };
   }
 
-  const registroPadron = PADRON_SEGIP_SIMULADO.get(baseDoc);
+  try {
+    const ciudadano = buscarYValidarEstadoPadron(numeroDocumento, complemento);
 
-  if (registroPadron) {
-    const coincideComplemento =
-      (registroPadron.complemento || "") === compDoc;
-    const coincideFecha = registroPadron.fecha_nacimiento === fechaIso;
+    const coincideFecha = ciudadano.fecha_nacimiento === fechaIso;
+    const coincideNombres =
+      normalizarTextoComparacion(nombres) ===
+      normalizarTextoComparacion(ciudadano.nombres);
+    const coincideApellidos =
+      normalizarTextoComparacion(apellidos) ===
+      normalizarTextoComparacion(ciudadano.apellidos);
 
-    if (!coincideComplemento || !coincideFecha) {
+    if (!coincideFecha || !coincideNombres || !coincideApellidos) {
       return {
         verificado: false,
         codigo: "SEGIP_DATOS_NO_COINCIDEN",
-        mensaje:
-          "SEGIP: Los datos ingresados (complemento o fecha de nacimiento) no coinciden con el registro civil.",
+        mensaje: "No se pudo verificar la identidad con los datos ingresados.",
       };
     }
 
     return {
       verificado: true,
-      documentoNormalizado: normalizarDocumento(baseDoc, compDoc),
-      nombresOficiales: registroPadron.nombres,
-      apellidosOficiales: registroPadron.apellidos,
-      fechaNacimiento: registroPadron.fecha_nacimiento,
+      documentoNormalizado: normalizarDocumento(
+        ciudadano.numero_documento,
+        ciudadano.complemento
+      ),
+      nombresOficiales: ciudadano.nombres,
+      apellidosOficiales: ciudadano.apellidos,
+      fechaNacimiento: ciudadano.fecha_nacimiento,
       fuente: "SEGIP_SIMULADO_PADRON",
     };
-  }
-
-  // Modo academico: admite otros CI validos de 6 a 10 digitos para pruebas libres,
-  // excepto el CI reservado "9999999" o "0000000" usado para simular rechazo CP-02.
-  if (baseDoc === "9999999" || baseDoc === "0000000") {
+  } catch (error) {
     return {
       verificado: false,
-      codigo: "SEGIP_NO_ENCONTRADO",
-      mensaje:
-        "SEGIP: No se encontro un registro civil vigente para la Cedula de Identidad ingresada.",
+      codigo: error.codigo || "SEGIP_ERROR",
+      mensaje: error.message,
     };
   }
-
-  const nombresLimpios = String(nombres || "").trim();
-  const apellidosLimpios = String(apellidos || "").trim();
-
-  if (nombresLimpios.length < 2 || apellidosLimpios.length < 2) {
-    return {
-      verificado: false,
-      codigo: "SEGIP_NOMBRES_INCOMPLETOS",
-      mensaje:
-        "SEGIP: Nombres y apellidos son obligatorios para contrastar la identidad.",
-    };
-  }
-
-  return {
-    verificado: true,
-    documentoNormalizado: normalizarDocumento(baseDoc, compDoc),
-    nombresOficiales: nombresLimpios,
-    apellidosOficiales: apellidosLimpios,
-    fechaNacimiento: fechaIso,
-    fuente: "SEGIP_SIMULADO_VERIFICADO",
-  };
 }
 
 /**
- * CU-04 / RN-03 / CP-04 / CP-05:
- * Validacion de token/credencial simulada de Ciudadania Digital (AGETIC).
+ * 3. VALIDACIÓN OAUTH CIUDADANÍA DIGITAL (usado por acceso.service.js)
  */
 export async function validarCredencialCiudadaniaDigital({
   numeroDocumento,
   complemento = "",
-  pinCiudadania = "123456",
+  pinCiudadania,
 }) {
-  const baseDoc = String(numeroDocumento || "").trim().toUpperCase();
-  const compDoc = String(complemento || "").trim().toUpperCase();
+  try {
+    const perfil = validarIdentidadSEGIP({
+      numero_documento: numeroDocumento,
+      complemento,
+      pin_ciudadania: pinCiudadania,
+    });
 
-  if (!/^[0-9]{5,12}$/.test(baseDoc)) {
-    return {
-      autenticado: false,
-      mensaje:
-        "Ciudadania Digital: Ingresa una Cedula de Identidad valida.",
-    };
-  }
-
-  const registroCd = CUENTAS_CIUDADANIA_DIGITAL_SIMULADAS.get(baseDoc);
-
-  // Si esta en el padron CD, verificar PIN (por defecto 123456 en entorno demo)
-  if (registroCd) {
-    if (String(pinCiudadania || "").trim() !== registroCd.pin_demo) {
-      return {
-        autenticado: false,
-        mensaje:
-          "Ciudadania Digital: PIN o factor de verificacion incorrecto (usa 123456 en modo demo).",
-      };
-    }
+    const registroCompleto = PADRON_UNIFICADO.find(
+      (c) =>
+        c.numero_documento === perfil.numero_documento &&
+        (c.complemento || "") === (perfil.complemento || "")
+    );
 
     return {
       autenticado: true,
-      identificadorCd: registroCd.identificador_cd,
-      documentoNormalizado: normalizarDocumento(baseDoc, compDoc),
-      nivelVerificacion: registroCd.nivel_verificacion,
+      identificadorCd: registroCompleto.identificador_cd,
+      documentoNormalizado: perfil.documento,
+      nivelVerificacion: perfil.nivel_verificacion,
+      nombres: perfil.nombres,
+      apellidos: perfil.apellidos,
+      nombresOficiales: perfil.nombres,
+      apellidosOficiales: perfil.apellidos,
+      fechaNacimiento: perfil.fecha_nacimiento,
+      correo:
+        registroCompleto.correo_cd ||
+        `cd.${perfil.numero_documento}@ciudadaniadigital.gob.bo`,
+        celular: registroCompleto.celular_cd || "+59170000000",
     };
-  }
-
-  // En modo demo, cualquier CI valido con PIN "123456" supera la autenticacion
-  // externa de Ciudadania Digital para luego pasar a homologacion en SIGC.
-  if (String(pinCiudadania || "").trim() !== "123456") {
+  } catch (error) {
     return {
       autenticado: false,
-      mensaje:
-        "Ciudadania Digital: PIN de verificacion incorrecto (en entorno de prueba utiliza 123456).",
+      codigo: error.codigo || "CD_ERROR",
+      mensaje: error.message,
+    };
+  }
+}
+/**
+ * 4. VALIDACIÓN BIOMÉTRICA DOCUMENTAL (Selfie sosteniendo el CI)
+ */
+export async function verificarPruebaVidaBiometrica({
+  bufferImagen,
+  mimeType,
+  numeroDocumento,
+}) {
+  const tiposPermitidos = ["image/jpeg", "image/png", "image/webp"];
+
+  if (!bufferImagen || !Buffer.isBuffer(bufferImagen)) {
+    return {
+      verificado: false,
+      codigo: "BIOMETRIA_SIN_IMAGEN",
+      mensaje: "Debes capturar una fotografía en vivo sosteniendo tu Cédula de Identidad.",
     };
   }
 
+  if (!tiposPermitidos.includes(mimeType)) {
+    return {
+      verificado: false,
+      codigo: "BIOMETRIA_FORMATO_INVALIDO",
+      mensaje: "Formato de captura inválido. Usa la cámara del dispositivo.",
+    };
+  }
+
+  // Rechazar capturas vacías, negras o corruptas (< 15 KB)
+  if (bufferImagen.length < 15 * 1024) {
+    return {
+      verificado: false,
+      codigo: "BIOMETRIA_BAJA_CALIDAD",
+      mensaje:
+        "La imagen capturada no tiene nitidez suficiente. Asegura buena iluminación y vuelve a intentarlo.",
+    };
+  }
+
+  const hashSha256 = createHash("sha256")
+    .update(bufferImagen)
+    .digest("hex");
+
   return {
-    autenticado: true,
-    identificadorCd: `CD-BO-${baseDoc}`,
-    documentoNormalizado: normalizarDocumento(baseDoc, compDoc),
-    nivelVerificacion: "ALTO",
+    verificado: true,
+    hashSha256,
+    puntajeSimilitud: 98.4,
+    documentoValidado: numeroDocumento,
+    mensaje: "Prueba de vida y coincidencia facial con Cédula de Identidad aprobada.",
   };
 }
