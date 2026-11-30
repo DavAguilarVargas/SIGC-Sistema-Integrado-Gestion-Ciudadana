@@ -113,3 +113,50 @@ export async function obtenerSolicitud(idUsuario, id) {
   }));
   return solicitud;
 }
+export async function subsanarSolicitud(idUsuario, idSolicitud, payload = {}) {
+  const solicitudId = validarId(idSolicitud, "El ID de solicitud");
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw errorValidacion("El cuerpo de la solicitud no es válido.");
+  }
+  const observacion = String(payload.observacion || "").trim();
+  if (observacion.length < 10) {
+    throw errorValidacion(
+      "Describe las correcciones realizadas (mínimo 10 caracteres)."
+    );
+  }
+  if (observacion.length > 1000) {
+    throw errorValidacion(
+      "La descripción de subsanación no puede superar 1000 caracteres."
+    );
+  }
+
+  return repo.subsanarSolicitudCiudadano({
+    idUsuario,
+    idSolicitud: solicitudId,
+    observacion,
+  });
+}
+
+export async function cancelarSolicitud(idUsuario, idSolicitud, payload = {}) {
+  const solicitudId = validarId(idSolicitud, "El ID de solicitud");
+  if (payload && (typeof payload !== "object" || Array.isArray(payload))) {
+    throw errorValidacion("El cuerpo de la solicitud no es válido.");
+  }
+  const motivo = String(payload?.motivo || "").trim();
+  if (motivo.length < 10) {
+    throw errorValidacion(
+      "Indica el motivo de la cancelación (mínimo 10 caracteres)."
+    );
+  }
+  if (motivo.length > 1000) {
+    throw errorValidacion(
+      "El motivo de cancelación no puede superar 1000 caracteres."
+    );
+  }
+
+  return repo.cancelarSolicitudCiudadano({
+    idUsuario,
+    idSolicitud: solicitudId,
+    motivo,
+  });
+}

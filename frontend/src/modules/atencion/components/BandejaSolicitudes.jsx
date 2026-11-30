@@ -90,6 +90,7 @@ export default function BandejaSolicitudes({
             <tbody>
               {items.map((solicitud) => {
                 const puedeDecidir = solicitud.estado_actual === "EN_REVISION";
+                const puedeFinalizar = solicitud.estado_actual === "EN_EMISION";
                 const puedeAsignar = !ESTADOS_NO_ASIGNABLES.includes(
                   solicitud.estado_actual
                 );
@@ -158,6 +159,17 @@ export default function BandejaSolicitudes({
                         >
                           Rechazar
                         </button>
+                        {puedeFinalizar && (
+                          <button
+                            className="atencion-button atencion-button--primary"
+                            type="button"
+                            onClick={() =>
+                              onAbrirAccion?.(solicitud, "finalizar")
+                            }
+                          >
+                            Emitir y finalizar
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

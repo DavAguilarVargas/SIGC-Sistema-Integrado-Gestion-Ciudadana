@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listarSolicitudes, obtenerSolicitud } from "./ciudadano.api";
+import {
+  cancelarSolicitud,
+  generarOrdenCobroCiudadano,
+  listarOrdenesSolicitud,
+  listarSolicitudes,
+  obtenerSolicitud,
+  registrarPagoCiudadano,
+  subsanarSolicitud,
+  subirDocumentoSolicitud,
+} from "./ciudadano.api";
 import "../../App.css";
 
 const ETIQUETAS_ESTADO_SOLICITUD = {
@@ -21,6 +30,13 @@ const ETIQUETAS_ESTADO_DOCUMENTO = {
   OBSERVADO: "Observado",
   RECHAZADO: "Rechazado",
 };
+
+const ESTADOS_CANCELABLES = [
+  "REGISTRADA",
+  "OBSERVADA",
+  "EN_CORRECCION",
+  "PENDIENTE_PAGO",
+];
 
 function formatearFecha(valor) {
   if (!valor) return "No registrada";
@@ -69,27 +85,40 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
 
   const [recarga, setRecarga] = useState(0);
 
+  // Estados para órdenes de cobro y pasarela de pago ciudadana
+  const [ordenesCobro, setOrdenesCobro] = useState([]);
+  const [medioPago, setMedioPago] = useState("QR");
+  const [referenciaPago, setReferenciaPago] = useState("");
+  const [procesandoPago, setProcesandoPago] = useState(false);
+
+  // Estados para subsanación y cancelación ciudadana
+  const [textoSubsanacion, setTextoSubsanacion] = useState("");
+  const [archivoSubsanacion, setArchivoSubsanacion] = useState(null);
+  const [enviandoSubsanacion, setEnviandoSubsanacion] = useState(false);
+
+  const [mostrarCancelar, setMostrarCancelar] = useState(false);
+  const [motivoCancelacion, setMotivoCancelacion] = useState("");
+  const [enviandoCancelacion, setEnviandoCancelacion] = useState(false);
+
+  const [mensajeAccion, setMensajeAccion] = useState("");
+  const [errorAccion, setErrorAccion] = useState("");
+
   function buscarSolicitud(event) {
     event.preventDefault();
-
     const codigo = busqueda.trim().toLowerCase();
-
     if (!codigo) return;
 
     const encontrada = solicitudes.find(
-        (sol) =>
-        String(sol.codigo_solicitud || "").toLowerCase() === codigo
+      (sol) => String(sol.codigo_solicitud || "").toLowerCase() === codigo
     );
 
     if (encontrada) {
-        setSolicitudSeleccionadaId(
-        encontrada.id_solicitud ?? encontrada.id
-        );
-        setErrorDetalle("");
+      setSolicitudSeleccionadaId(encontrada.id_solicitud ?? encontrada.id);
+      setErrorDetalle("");
     } else {
-        setErrorDetalle("No encontramos una solicitud con ese código.");
+      setErrorDetalle("No encontramos una solicitud con ese código.");
     }
-    }
+  }
 
   const cargarListado = useCallback(async () => {
     setCargandoLista(true);
@@ -107,11 +136,10 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
 
       if (lista.length > 0 && !solicitudSeleccionadaId) {
         const coincidenciaInicial = codigoInicial
-          ? lista.find(
-              (item) =>
-                String(item.codigo_solicitud || "")
-                  .toLowerCase()
-                  .includes(codigoInicial.toLowerCase())
+          ? lista.find((item) =>
+              String(item.codigo_solicitud || "")
+                .toLowerCase()
+                .includes(codigoInicial.toLowerCase())
             )
           : null;
 
@@ -137,28 +165,41 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
   }, [cargarListado, recarga]);
 
   useEffect(() => {
+    setMensajeAccion("");
+    setErrorAccion("");
+    setTextoSubsanacion("");
+    setArchivoSubsanacion(null);
+    setMostrarCancelar(false);
+    setMotivoCancelacion("");
+    setReferenciaPago("");
+
     if (!solicitudSeleccionadaId) {
       setDetalle(null);
+      setOrdenesCobro([]);
       return;
     }
 
     let cancelado = false;
 
-    async function cargarDetalle() {
+    async function cargarDetalleYOrdenes() {
       setCargandoDetalle(true);
       setErrorDetalle("");
 
       try {
-        const data = await obtenerSolicitud(solicitudSeleccionadaId);
+        const [data, ordenes] = await Promise.all([
+          obtenerSolicitud(solicitudSeleccionadaId),
+          listarOrdenesSolicitud(solicitudSeleccionadaId).catch(() => []),
+        ]);
         if (!cancelado) {
           setDetalle(data?.solicitud || data || null);
+          setOrdenesCobro(Array.isArray(ordenes) ? ordenes : []);
         }
       } catch (error) {
         if (!cancelado) {
           setErrorDetalle(
             error.response?.data?.message ||
               error.message ||
-              "No fue posible cargar el seguimiento de esta solicitud."
+              "No fue posible cargar el detalle de la solicitud."
           );
         }
       } finally {
@@ -168,8 +209,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
       }
     }
 
-    cargarDetalle();
-
+    cargarDetalleYOrdenes();
     return () => {
       cancelado = true;
     };
@@ -177,151 +217,257 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
 
   const solicitudesFiltradas = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
-
     return solicitudes.filter((sol) => {
-      const cumpleEstado =
+      const coincideEstado =
         !filtroEstado || sol.estado_actual === filtroEstado;
-
-      if (!cumpleEstado) return false;
-      if (!termino) return true;
-
-      const codigo = String(sol.codigo_solicitud || "").toLowerCase();
-      const tramite = String(
-        sol.tramite || sol.nombre_tramite || ""
-      ).toLowerCase();
-      const institucion = String(sol.institucion || "").toLowerCase();
-
-      return (
-        codigo.includes(termino) ||
-        tramite.includes(termino) ||
-        institucion.includes(termino)
-      );
+      const coincideTexto =
+        !termino ||
+        String(sol.codigo_solicitud || "").toLowerCase().includes(termino) ||
+        String(sol.tramite || sol.nombre_tramite || "")
+          .toLowerCase()
+          .includes(termino);
+      return coincideEstado && coincideTexto;
     });
   }, [solicitudes, busqueda, filtroEstado]);
 
-  const historial = useMemo(() => {
-    if (!detalle) return [];
-    if (Array.isArray(detalle.historial)) return detalle.historial;
-    if (Array.isArray(detalle.historial_estado)) return detalle.historial_estado;
-    return [];
-  }, [detalle]);
+  const historial = Array.isArray(detalle?.historial) ? detalle.historial : [];
+  const documentos = Array.isArray(detalle?.documentos)
+    ? detalle.documentos
+    : [];
 
-  const documentos = useMemo(() => {
-    if (!detalle || !Array.isArray(detalle.documentos)) return [];
-    return detalle.documentos;
-  }, [detalle]);
+  const ordenActiva = useMemo(() => {
+    return (
+      ordenesCobro.find((o) => o.estado === "PAGADA") ||
+      ordenesCobro.find((o) => o.estado === "VIGENTE") ||
+      ordenesCobro[0] ||
+      null
+    );
+  }, [ordenesCobro]);
 
-  const requiereAtencionCiudadana =
-    detalle?.estado_actual === "OBSERVADA" ||
-    detalle?.estado_actual === "EN_CORRECCION";
+  const requiereAtencionCiudadana = ["OBSERVADA", "PENDIENTE_PAGO"].includes(
+    detalle?.estado_actual
+  );
+
+  const ultimaObservacion = useMemo(() => {
+    const obs = [...historial]
+      .reverse()
+      .find((h) => h.estado_nuevo === "OBSERVADA" && h.observacion);
+    return obs?.observacion || "";
+  }, [historial]);
+
+  const constanciaFinalizacion = useMemo(() => {
+    const fin = [...historial]
+      .reverse()
+      .find((h) => h.estado_nuevo === "FINALIZADA");
+    return fin || null;
+  }, [historial]);
+
+  async function handleGenerarOrden() {
+    setErrorAccion("");
+    setMensajeAccion("");
+    setProcesandoPago(true);
+
+    try {
+      const orden = await generarOrdenCobroCiudadano(solicitudSeleccionadaId);
+      setMensajeAccion(
+        `Orden de cobro ${orden.numero_orden} generada por Bs. ${Number(
+          orden.importe
+        ).toFixed(2)}. Selecciona un medio de pago para continuar.`
+      );
+      setRecarga((prev) => prev + 1);
+    } catch (error) {
+      setErrorAccion(
+        error.response?.data?.message ||
+          error.message ||
+          "No se pudo generar la orden de cobro."
+      );
+    } finally {
+      setProcesandoPago(false);
+    }
+  }
+
+  async function handleProcesarPago(aprobar = true) {
+    if (!ordenActiva) return;
+    setErrorAccion("");
+    setMensajeAccion("");
+    setProcesandoPago(true);
+
+    try {
+      const pago = await registrarPagoCiudadano(ordenActiva.id_orden, {
+        medio_pago: medioPago,
+        referencia_externa: referenciaPago.trim(),
+        aprobar,
+      });
+
+      setReferenciaPago("");
+      setMensajeAccion(
+        aprobar
+          ? `Pago aprobado vía ${medioPago} (Ref: ${pago.referencia_externa}). Tu solicitud pasó a estado En emisión.`
+          : `Intento de pago #${pago.numero_intento} registrado como RECHAZADO. Puedes volver a intentarlo.`
+      );
+      setRecarga((prev) => prev + 1);
+    } catch (error) {
+      setErrorAccion(
+        error.response?.data?.message ||
+          error.message ||
+          "No se pudo procesar el intento de pago."
+      );
+    } finally {
+      setProcesandoPago(false);
+    }
+  }
+
+  async function handleSubsanar(event) {
+    event.preventDefault();
+    setErrorAccion("");
+    setMensajeAccion("");
+
+    const observacion = textoSubsanacion.trim();
+    if (observacion.length < 10) {
+      setErrorAccion(
+        "Describe las correcciones realizadas con al menos 10 caracteres."
+      );
+      return;
+    }
+
+    setEnviandoSubsanacion(true);
+    try {
+      if (archivoSubsanacion instanceof File) {
+        const fd = new FormData();
+        fd.append("archivo", archivoSubsanacion);
+        await subirDocumentoSolicitud(solicitudSeleccionadaId, fd);
+      }
+
+      await subsanarSolicitud(solicitudSeleccionadaId, { observacion });
+      setTextoSubsanacion("");
+      setArchivoSubsanacion(null);
+      setMensajeAccion(
+        "Subsanación registrada. Tu solicitud volvió a estado En revisión."
+      );
+      setRecarga((prev) => prev + 1);
+    } catch (error) {
+      setErrorAccion(
+        error.response?.data?.message ||
+          error.message ||
+          "No se pudo enviar la subsanación."
+      );
+    } finally {
+      setEnviandoSubsanacion(false);
+    }
+  }
+
+  async function handleCancelar(event) {
+    event.preventDefault();
+    setErrorAccion("");
+    setMensajeAccion("");
+
+    const motivo = motivoCancelacion.trim();
+    if (motivo.length < 10) {
+      setErrorAccion(
+        "Indica el motivo de la cancelación con al menos 10 caracteres."
+      );
+      return;
+    }
+
+    setEnviandoCancelacion(true);
+    try {
+      await cancelarSolicitud(solicitudSeleccionadaId, { motivo });
+      setMostrarCancelar(false);
+      setMotivoCancelacion("");
+      setMensajeAccion("Tu solicitud fue cancelada correctamente.");
+      setRecarga((prev) => prev + 1);
+    } catch (error) {
+      setErrorAccion(
+        error.response?.data?.message ||
+          error.message ||
+          "No se pudo cancelar la solicitud."
+      );
+    } finally {
+      setEnviandoCancelacion(false);
+    }
+  }
 
   return (
     <div className="app-shell">
-      <div className="top-strip">
-        <div className="container top-strip__inner">
-          <span>SERVICIOS PÚBLICOS · EXPERIENCIA CIUDADANA</span>
-          <span className="top-strip__right">
-            <span className="status-dot" />
-            Consulta y seguimiento de solicitudes
-          </span>
-        </div>
-      </div>
-
-      <header className="site-header">
-        <div className="container site-header__inner">
-          <a
-            className="brand"
-            href="#catalogo"
-            onClick={(e) => {
-              e.preventDefault();
-              onBack?.();
+      <main className="main-content">
+        <div className="catalog-container" style={{ paddingTop: "24px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "12px",
+              marginBottom: "18px",
             }}
           >
-            <span className="brand-mark">S</span>
-            <span className="brand-copy">
-              <strong>SIGC</strong>
-              <small>Sistema Integrado de Gestión Ciudadana</small>
-            </span>
-          </a>
-
-          <button
-            type="button"
-            className="secondary-button"
-            style={{ marginTop: 0 }}
-            onClick={onBack}
-          >
-            Volver al panel ciudadano
-          </button>
-        </div>
-      </header>
-
-      <main className="catalog-section">
-        <div className="container">
-          <div className="section-heading">
             <div>
-              <div className="eyebrow eyebrow--dark">
-                <span className="eyebrow__line" />
-                SEGUIMIENTO CIUDADANO
-              </div>
-              <h2>Mis solicitudes y estado de trámite</h2>
-              <p>
-                Busca por código de seguimiento o trámite y revisa el historial
-                de cambios y observaciones.
-              </p>
+              <span className="section-eyebrow">SEGUIMIENTO CIUDADANO</span>
+              <h1 style={{ margin: "4px 0" }}>Mis solicitudes y trámites</h1>
+            </div>
+
+            <div style={{ display: "flex", gap: "10px" }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setRecarga((prev) => prev + 1)}
+              >
+                Actualizar
+              </button>
+              {onBack && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={onBack}
+                >
+                  ← Volver al catálogo
+                </button>
+              )}
             </div>
           </div>
 
           <form
-            className="search-panel"
             onSubmit={buscarSolicitud}
-            style={{ marginBottom: "24px" }}
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "10px",
+              marginBottom: "18px",
+            }}
           >
-            <label className="search-field">
-              <span className="field-label">Código o nombre de trámite</span>
-              <span className="search-field__control">
-                <input
-                  type="search"
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Ej. SIGC-DEMO-SOL-001 o Licencia"
-                />
-              </span>
-            </label>
-
-            <span className="search-panel__divider" />
-
-            <label className="institution-field">
-              <span className="field-label">Estado</span>
-              <span className="institution-field__control">
-                <select
-                  value={filtroEstado}
-                  onChange={(e) => setFiltroEstado(e.target.value)}
-                >
-                  <option value="">Todos los estados</option>
-                  {Object.entries(ETIQUETAS_ESTADO_SOLICITUD).map(
-                    ([codigo, etiqueta]) => (
-                      <option key={codigo} value={codigo}>
-                        {etiqueta}
-                      </option>
-                    )
-                  )}
-                </select>
-              </span>
-            </label>
-
-            <button
-              type="button"
-              className="search-button"
-              onClick={() => setRecarga((n) => n + 1)}
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por código (ej. SIGC-2026-...) o trámite"
+              style={{ flex: "1 1 260px", padding: "10px 12px" }}
+            />
+            <select
+              value={filtroEstado}
+              onChange={(e) => setFiltroEstado(e.target.value)}
+              style={{ padding: "10px 12px" }}
             >
-              <span>Actualizar</span>
+              <option value="">Todos los estados</option>
+              {Object.entries(ETIQUETAS_ESTADO_SOLICITUD).map(([val, lab]) => (
+                <option key={val} value={val}>
+                  {lab}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="primary-button">
+              Buscar código
             </button>
           </form>
 
           {errorLista && (
-            <div className="inline-notice" role="alert" style={{ marginBottom: "20px" }}>
-              <span>{errorLista}</span>
-              <button type="button" onClick={() => setRecarga((n) => n + 1)}>
+            <div className="detail-error" role="alert">
+              <strong>Error al cargar tus solicitudes</strong>
+              <p>{errorLista}</p>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setRecarga((prev) => prev + 1)}
+              >
                 Reintentar
               </button>
             </div>
@@ -431,10 +577,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                 })}
               </section>
 
-              <section
-                className="tramite-card"
-                style={{ minHeight: "320px" }}
-              >
+              <section className="tramite-card" style={{ minHeight: "320px" }}>
                 {cargandoDetalle ? (
                   <div className="loading-state" role="status">
                     <span className="loading-spinner" />
@@ -493,6 +636,31 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                       </div>
                     </div>
 
+                    {mensajeAccion && (
+                      <div
+                        className="inline-notice"
+                        role="status"
+                        style={{
+                          marginTop: 0,
+                          marginBottom: "14px",
+                          background: "#eef7f1",
+                          borderColor: "#2d6a4f",
+                        }}
+                      >
+                        <span>{mensajeAccion}</span>
+                      </div>
+                    )}
+
+                    {errorAccion && (
+                      <div
+                        className="detail-error"
+                        role="alert"
+                        style={{ marginBottom: "14px" }}
+                      >
+                        <p>{errorAccion}</p>
+                      </div>
+                    )}
+
                     {requiereAtencionCiudadana && (
                       <div
                         className="inline-notice"
@@ -502,12 +670,305 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         <span>
                           Esta solicitud requiere tu atención (
                           {etiquetaEstadoSolicitud(detalle.estado_actual)}).
-                          Revisa las observaciones en el historial.
                         </span>
                       </div>
                     )}
 
-                    <div className="detail-section" style={{ paddingTop: "14px" }}>
+                    {(detalle.estado_actual === "PENDIENTE_PAGO" ||
+                      ordenActiva) && (
+                      <div
+                        className="detail-section"
+                        style={{
+                          background: "#f8fafc",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "8px",
+                          padding: "14px",
+                          marginBottom: "16px",
+                        }}
+                      >
+                        <h3 style={{ marginTop: 0 }}>
+                          Orden de cobro y pago en línea
+                        </h3>
+
+                        {!ordenActiva ? (
+                          <div>
+                            <p style={{ margin: "6px 0 12px" }}>
+                              Tu solicitud fue aprobada. Genera tu orden de
+                              cobro oficial
+                              {Number(detalle.costo) > 0
+                                ? ` por Bs. ${Number(detalle.costo).toFixed(2)}`
+                                : ""}{" "}
+                              para proceder con el pago.
+                            </p>
+                            <button
+                              type="button"
+                              className="primary-button"
+                              onClick={handleGenerarOrden}
+                              disabled={procesandoPago}
+                            >
+                              {procesandoPago
+                                ? "Generando orden..."
+                                : "Generar orden de cobro"}
+                            </button>
+                          </div>
+                        ) : (
+                          <div>
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                flexWrap: "wrap",
+                                gap: "8px",
+                                marginBottom: "10px",
+                              }}
+                            >
+                              <div>
+                                <strong>Orden: {ordenActiva.numero_orden}</strong>
+                                <div style={{ fontSize: "0.9rem" }}>
+                                  Importe oficial:{" "}
+                                  <strong>
+                                    Bs. {Number(ordenActiva.importe).toFixed(2)}
+                                  </strong>
+                                </div>
+                              </div>
+                              <span className="demo-badge">
+                                {ordenActiva.estado}
+                              </span>
+                            </div>
+
+                            {ordenActiva.estado === "PAGADA" ? (
+                              <p
+                                style={{
+                                  margin: "8px 0 0",
+                                  color: "#1b4332",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                ✓ Pago confirmado (
+                                {ordenActiva.intentos_pago?.[0]
+                                  ?.referencia_externa || "Comprobante registrado"}
+                                ).
+                              </p>
+                            ) : (
+                              <div style={{ marginTop: "10px" }}>
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "8px",
+                                    marginBottom: "10px",
+                                  }}
+                                >
+                                  <select
+                                    value={medioPago}
+                                    onChange={(e) =>
+                                      setMedioPago(e.target.value)
+                                    }
+                                    style={{ padding: "8px" }}
+                                    disabled={procesandoPago}
+                                  >
+                                    <option value="QR">Pago con QR</option>
+                                    <option value="DIGITAL">
+                                      Transferencia / Pago Digital
+                                    </option>
+                                    <option value="EFECTIVO">
+                                      Ventanilla / Efectivo
+                                    </option>
+                                  </select>
+
+                                  <input
+                                    type="text"
+                                    value={referenciaPago}
+                                    onChange={(e) =>
+                                      setReferenciaPago(e.target.value)
+                                    }
+                                    placeholder="Nro. comprobante o referencia (opcional)"
+                                    style={{
+                                      flex: "1 1 200px",
+                                      padding: "8px",
+                                    }}
+                                    disabled={procesandoPago}
+                                  />
+                                </div>
+
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "8px",
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    className="primary-button"
+                                    onClick={() => handleProcesarPago(true)}
+                                    disabled={procesandoPago}
+                                  >
+                                    {procesandoPago
+                                      ? "Procesando..."
+                                      : `Confirmar pago (${medioPago})`}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={() => handleProcesarPago(false)}
+                                    disabled={procesandoPago}
+                                  >
+                                    Simular rechazo
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {Array.isArray(ordenActiva.intentos_pago) &&
+                              ordenActiva.intentos_pago.length > 0 && (
+                                <div style={{ marginTop: "12px" }}>
+                                  <small style={{ fontWeight: 600 }}>
+                                    Historial de intentos de pago (
+                                    {ordenActiva.intentos_pago.length}):
+                                  </small>
+                                  <ul
+                                    className="requirement-list"
+                                    style={{ marginTop: "6px" }}
+                                  >
+                                    {ordenActiva.intentos_pago.map((int) => (
+                                      <li key={int.id_pago}>
+                                        <span className="requirement-list__check">
+                                          •
+                                        </span>
+                                        <span>
+                                          <strong>
+                                            Intento #{int.numero_intento} —{" "}
+                                            {int.estado_pago}
+                                          </strong>
+                                          <small>
+                                            Ref: {int.referencia_externa} ·{" "}
+                                            {int.resultado} ·{" "}
+                                            {formatearFecha(int.fecha_intento)}
+                                          </small>
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {detalle.estado_actual === "FINALIZADA" &&
+                      constanciaFinalizacion && (
+                        <div
+                          className="detail-section"
+                          style={{
+                            background: "#f4faf6",
+                            border: "1px solid #b7e4c7",
+                            borderRadius: "8px",
+                            padding: "14px",
+                            marginBottom: "16px",
+                          }}
+                        >
+                          <h3 style={{ marginTop: 0 }}>
+                            Resultado emitido por la institución
+                          </h3>
+                          <p style={{ margin: "6px 0" }}>
+                            {constanciaFinalizacion.observacion}
+                          </p>
+                          <small>
+                            Fecha de emisión:{" "}
+                            {formatearFecha(
+                              constanciaFinalizacion.fecha_operacion
+                            )}
+                          </small>
+                        </div>
+                      )}
+
+                    {detalle.estado_actual === "OBSERVADA" && (
+                      <form
+                        onSubmit={handleSubsanar}
+                        className="detail-section"
+                        style={{
+                          background: "#fffdf6",
+                          border: "1px solid #e9c46a",
+                          borderRadius: "8px",
+                          padding: "14px",
+                          marginBottom: "16px",
+                        }}
+                      >
+                        <h3 style={{ marginTop: 0 }}>
+                          Subsanar observación institucional
+                        </h3>
+                        {ultimaObservacion && (
+                          <p style={{ margin: "6px 0 12px" }}>
+                            <strong>Observación recibida:</strong>{" "}
+                            {ultimaObservacion}
+                          </p>
+                        )}
+
+                        <div style={{ marginBottom: "10px" }}>
+                          <label
+                            style={{
+                              display: "block",
+                              fontWeight: 600,
+                              marginBottom: "4px",
+                            }}
+                          >
+                            Adjuntar documento corregido (opcional, PDF/JPG/PNG
+                            máx. 5 MB)
+                          </label>
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            onChange={(e) =>
+                              setArchivoSubsanacion(
+                                e.target.files?.[0] || null
+                              )
+                            }
+                            disabled={enviandoSubsanacion}
+                          />
+                        </div>
+
+                        <div style={{ marginBottom: "10px" }}>
+                          <label
+                            style={{
+                              display: "block",
+                              fontWeight: 600,
+                              marginBottom: "4px",
+                            }}
+                          >
+                            Detalle de la subsanación *
+                          </label>
+                          <textarea
+                            rows={3}
+                            maxLength={1000}
+                            value={textoSubsanacion}
+                            onChange={(e) =>
+                              setTextoSubsanacion(e.target.value)
+                            }
+                            placeholder="Explica los documentos adjuntos o las correcciones realizadas..."
+                            style={{ width: "100%", padding: "8px" }}
+                            disabled={enviandoSubsanacion}
+                            required
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="primary-button"
+                          disabled={enviandoSubsanacion}
+                        >
+                          {enviandoSubsanacion
+                            ? "Enviando subsanación..."
+                            : "Enviar subsanación a revisión"}
+                        </button>
+                      </form>
+                    )}
+
+                    <div
+                      className="detail-section"
+                      style={{ paddingTop: "14px" }}
+                    >
                       <h3>Historial de estados</h3>
 
                       {historial.length === 0 ? (
@@ -518,9 +979,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         <ul className="requirement-list">
                           {historial.map((evento, idx) => (
                             <li key={evento.id_historial || idx}>
-                              <span className="requirement-list__check">
-                                •
-                              </span>
+                              <span className="requirement-list__check">•</span>
                               <span>
                                 <strong>
                                   {evento.estado_anterior
@@ -542,7 +1001,18 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
 
                     <div
                       className="detail-section"
-                      style={{ borderBottom: 0, paddingBottom: 0 }}
+                      style={{
+                        borderBottom: ESTADOS_CANCELABLES.includes(
+                          detalle.estado_actual
+                        )
+                          ? undefined
+                          : 0,
+                        paddingBottom: ESTADOS_CANCELABLES.includes(
+                          detalle.estado_actual
+                        )
+                          ? "16px"
+                          : 0,
+                      }}
                     >
                       <h3>Documentos presentados</h3>
 
@@ -562,7 +1032,17 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                                 <small>
                                   {etiquetaEstadoDocumento(doc.estado_revision)}
                                   {doc.url_descarga ? (
-                                    <> · <a href={doc.url_descarga} target="_blank" rel="noreferrer">Ver documento</a></>
+                                    <>
+                                      {" "}
+                                      ·{" "}
+                                      <a
+                                        href={doc.url_descarga}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        Ver documento
+                                      </a>
+                                    </>
                                   ) : null}
                                 </small>
                               </span>
@@ -571,6 +1051,70 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         </ul>
                       )}
                     </div>
+
+                    {ESTADOS_CANCELABLES.includes(detalle.estado_actual) && (
+                      <div
+                        className="detail-section"
+                        style={{ borderBottom: 0, paddingBottom: 0 }}
+                      >
+                        {!mostrarCancelar ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => setMostrarCancelar(true)}
+                          >
+                            Cancelar solicitud
+                          </button>
+                        ) : (
+                          <form onSubmit={handleCancelar}>
+                            <label
+                              style={{
+                                display: "block",
+                                fontWeight: 600,
+                                marginBottom: "6px",
+                              }}
+                            >
+                              Motivo de cancelación *
+                            </label>
+                            <textarea
+                              rows={2}
+                              maxLength={1000}
+                              value={motivoCancelacion}
+                              onChange={(e) =>
+                                setMotivoCancelacion(e.target.value)
+                              }
+                              placeholder="Indica por qué deseas desistir de esta solicitud..."
+                              style={{
+                                width: "100%",
+                                padding: "8px",
+                                marginBottom: "8px",
+                              }}
+                              disabled={enviandoCancelacion}
+                              required
+                            />
+                            <div style={{ display: "flex", gap: "8px" }}>
+                              <button
+                                type="submit"
+                                className="primary-button"
+                                disabled={enviandoCancelacion}
+                              >
+                                {enviandoCancelacion
+                                  ? "Cancelando..."
+                                  : "Confirmar cancelación"}
+                              </button>
+                              <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => setMostrarCancelar(false)}
+                                disabled={enviandoCancelacion}
+                              >
+                                Volver
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
               </section>

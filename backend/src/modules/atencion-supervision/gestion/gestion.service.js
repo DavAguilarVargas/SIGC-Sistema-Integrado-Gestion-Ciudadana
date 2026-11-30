@@ -159,3 +159,28 @@ export async function rechazarSolicitud(auth, idSolicitud, cuerpo) {
     justificacion,
   });
 }
+export async function finalizarSolicitud(auth, idSolicitud, cuerpo) {
+  exigirPermisos(
+    auth,
+    PERMISOS_DECISION,
+    "No tienes permiso para finalizar solicitudes."
+  );
+
+  const idInstitucion = obtenerInstitucion(auth);
+  const id = validarIdPositivo(idSolicitud, "El ID de solicitud");
+
+  validarCuerpo(cuerpo);
+
+  const resultado = validarTexto(
+    cuerpo.resultado,
+    "El detalle o constancia del resultado emitido",
+    { obligatorio: true }
+  );
+
+  return await gestionRepository.finalizarSolicitud({
+    idSolicitud: id,
+    idUsuarioFuncionario: auth.id_usuario,
+    idInstitucion,
+    resultado,
+  });
+}

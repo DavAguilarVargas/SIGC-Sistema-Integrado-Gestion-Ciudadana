@@ -38,7 +38,7 @@ async function enTransaccion(trabajo) {
 // Bloquea la fila de la solicitud hasta el final de la transaccion.
 async function obtenerSolicitudAtendible(
   client,
-  { idSolicitud, idUsuarioFuncionario, idInstitucion, accion }
+  { idSolicitud, idUsuarioFuncionario, idInstitucion, accion,estadoEsperado = "EN_REVISION" }
 ) {
   const solicitud = (
     await client.query(
@@ -102,16 +102,76 @@ async function obtenerSolicitudAtendible(
     throw crearError("La solicitud no esta asignada a ti.", 403);
   }
 
-  if (solicitud.estado_actual !== "EN_REVISION") {
+  if (solicitud.estado_actual !== estadoEsperado) {
+    const etiqueta =
+      estadoEsperado === "EN_EMISION" ? "en emisión" : "en revisión";
     throw crearError(
-      `Solo se puede ${accion} una solicitud que esta en revision.`,
+      `Solo se puede ${accion} una solicitud que está ${etiqueta}.`,
       409
     );
   }
-
   return solicitud;
 }
+// ============================================================
+// Emitir resultado y finalizar (EN_EMISION -> FINALIZADA)
+// ============================================================
 
+export async function finalizarSolicitud({
+  idSolicitud,
+  idUsuarioFuncionario,
+  idInstitucion,
+  resultado,
+}) {
+  return await enTransaccion(async (client) => {
+    const solicitud = await obtenerSolicitudAtendible(client, {
+      idSolicitud,
+      idUsuarioFuncionario,
+      idInstitucion,
+      accion: "finalizar",
+      estadoEsperado: "EN_EMISION",
+    });
+
+    await cambiarEstado(client, idSolicitud, "FINALIZADA");
+
+    const historial = await registrarHistorial(client, {
+      idSolicitud,
+      idUsuario: idUsuarioFuncionario,
+      estadoAnterior: "EN_EMISION",
+      estadoNuevo: "FINALIZADA",
+      observacion: resultado,
+    });
+
+    await notificarCiudadano(client, {
+      idUsuarioCiudadano: solicitud.id_usuario_ciudadano,
+      idSolicitud,
+      tipo: "SOLICITUD_FINALIZADA",
+      mensaje:
+        `Tu solicitud ${solicitud.codigo_solicitud} ha finalizado. ` +
+        `Resultado emitido: ${resultado}`,
+    });
+
+    await registrarAuditoria(client, {
+      idUsuario: idUsuarioFuncionario,
+      operacion: "FINALIZAR_SOLICITUD",
+      idSolicitud,
+      detalle: {
+        codigo_solicitud: solicitud.codigo_solicitud,
+        estado_anterior: "EN_EMISION",
+        estado_nuevo: "FINALIZADA",
+        id_historial: historial.id_historial,
+      },
+    });
+
+    return {
+      id_solicitud: idSolicitud,
+      codigo_solicitud: solicitud.codigo_solicitud,
+      estado_anterior: "EN_EMISION",
+      estado_nuevo: "FINALIZADA",
+      id_historial: historial.id_historial,
+      fecha_operacion: historial.fecha_operacion,
+    };
+  });
+}
 async function cambiarEstado(client, idSolicitud, estadoNuevo) {
   await client.query(
     `

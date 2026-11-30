@@ -4,6 +4,7 @@ import FiltrosSolicitudes from "./components/FiltrosSolicitudes";
 import {
   aprobarSolicitud,
   asignarSolicitud,
+  finalizarSolicitud,
   listarFuncionariosAsignables,
   listarSolicitudes,
   observarSolicitud,
@@ -54,6 +55,15 @@ const CONFIG_ACCION = {
     etiqueta: "Justificación del rechazo *",
     placeholder: "Detalla el motivo normativo o documental del rechazo...",
     boton: "Confirmar rechazo",
+  },
+  finalizar: {
+    titulo: "Emitir resultado y finalizar trámite",
+    descripcion:
+      "Registra la constancia, código de certificado o detalle del resultado emitido para cerrar la solicitud (mínimo 10 caracteres).",
+    etiqueta: "Detalle del resultado emitido *",
+    placeholder:
+      "Ej. Certificado Nro. CERT-2026-00412 emitido y disponible para el ciudadano...",
+    boton: "Emitir y finalizar",
   },
 };
 
@@ -167,10 +177,10 @@ function AtencionContenido() {
     setMensajeExito("");
 
     const idSol = Number(solicitudOrdenId || items[0]?.id_solicitud || 0);
-    const monto = Number(importeOrden);
+    const monto = importeOrden !== "" ? Number(importeOrden) : undefined;
 
-    if (!idSol || !Number.isFinite(monto) || monto <= 0) {
-      setErrorAccion("Selecciona una solicitud e ingresa un importe mayor a 0.");
+    if (!idSol) {
+      setErrorAccion("Selecciona una solicitud en estado PENDIENTE_PAGO.");
       return;
     }
 
@@ -178,7 +188,7 @@ function AtencionContenido() {
     try {
       const ordenCreada = await emitirOrdenCobro({
         id_solicitud: idSol,
-        importe: monto,
+        ...(monto !== undefined ? { importe: monto } : {}),
       });
       setImporteOrden("");
       setSolicitudOrdenId("");
@@ -196,7 +206,6 @@ function AtencionContenido() {
       setProcesandoCobro(false);
     }
   }
-
   async function handleRegistrarPagoOrden(orden, aprobar = true) {
     setErrorAccion("");
     setMensajeExito("");
@@ -375,7 +384,10 @@ function AtencionContenido() {
       return;
     }
 
-    if ((tipo === "observar" || tipo === "rechazar") && texto.length < 10) {
+    if (
+      (tipo === "observar" || tipo === "rechazar" || tipo === "finalizar") &&
+      texto.length < 10
+    ) {
       setErrorAccion("El texto debe tener al menos 10 caracteres.");
       return;
     }
@@ -413,6 +425,11 @@ function AtencionContenido() {
         await rechazarSolicitud(solicitud.id_solicitud, texto);
         setMensajeExito(
           `Solicitud ${solicitud.codigo_solicitud} marcada como RECHAZADA.`
+        );
+      } else if (tipo === "finalizar") {
+        await finalizarSolicitud(solicitud.id_solicitud, texto);
+        setMensajeExito(
+          `Solicitud ${solicitud.codigo_solicitud} finalizada y notificada al ciudadano.`
         );
       }
 

@@ -45,3 +45,36 @@ export async function urlDocumento(req, res) {
     return res.status(200).json({ success: true, data });
   } catch (e) { return responderError(res, e); }
 }
+export async function subsanar(req, res) {
+  try {
+    const data = await service.subsanarSolicitud(
+      req.auth.id_usuario,
+      req.params.idSolicitud,
+      req.body
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Subsanación enviada correctamente para nueva revisión.",
+      data,
+    });
+  } catch (e) {
+    return responderError(res, e);
+  }
+}
+
+export async function cancelar(req, res) {
+  try {
+    const data = await service.cancelarSolicitud(
+      req.auth.id_usuario,
+      req.params.idSolicitud,
+      req.body
+    );
+    return res.status(200).json({
+      success: true,
+      message: "La solicitud fue cancelada correctamente.",
+      data,
+    });
+  } catch (e) {
+    return responderError(res, e);
+  }
+}

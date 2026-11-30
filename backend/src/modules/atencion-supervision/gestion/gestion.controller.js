@@ -1,7 +1,7 @@
 import * as gestionService from "./gestion.service.js";
 import { responderError } from "../comun/atencion.utils.js";
 
-const MENSAJE_ERROR = "Ocurrio un error al gestionar la solicitud.";
+const MENSAJE_ERROR = "Ocurrió un error al gestionar la solicitud.";
 
 function crearManejador(operacion) {
   return async (req, res) => {
@@ -19,7 +19,7 @@ function crearManejador(operacion) {
   };
 }
 
-// POST: observar y solicitar la correccion (EN_REVISION -> OBSERVADA).
+// POST: observar y solicitar la corrección (EN_REVISION -> OBSERVADA).
 export const observarSolicitud = crearManejador(
   gestionService.observarSolicitud
 );
@@ -29,7 +29,12 @@ export const aprobarSolicitud = crearManejador(
   gestionService.aprobarSolicitud
 );
 
-// POST: rechazar con justificacion (RF-10, RN-09).
+// POST: rechazar con justificación (RF-10, RN-09).
 export const rechazarSolicitud = crearManejador(
   gestionService.rechazarSolicitud
+);
+
+// POST: emitir resultado y finalizar solicitud (CU-10, RF-10, RF-11).
+export const finalizarSolicitud = crearManejador(
+  gestionService.finalizarSolicitud
 );

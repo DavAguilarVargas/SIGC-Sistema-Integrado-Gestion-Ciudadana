@@ -90,6 +90,7 @@ export async function listarSolicitudesCiudadano(idUsuario, { estado } = {}) {
 export async function obtenerSolicitudCiudadano(idUsuario, idSolicitud) {
   const r = await pool.query(`
     SELECT s.id_solicitud, s.id_tramite, t.nombre AS tramite,
+      t.costo, t.requiere_pago,
       i.nombre AS institucion, s.codigo_solicitud, s.fecha_registro,
       s.fecha_limite, s.estado_actual
     FROM solicitud s
@@ -148,4 +149,210 @@ export async function obtenerRutaDocumentoCiudadano(idUsuario, idSolicitud, idDo
     WHERE c.id_usuario = $1 AND s.id_solicitud = $2 AND d.id_documento = $3
   `, [idUsuario, idSolicitud, idDocumento]);
   return r.rows[0] || null;
+}
+const ESTADOS_CANCELABLES = [
+  "REGISTRADA",
+  "OBSERVADA",
+  "EN_CORRECCION",
+  "PENDIENTE_PAGO",
+];
+
+export async function subsanarSolicitudCiudadano({
+  idUsuario,
+  idSolicitud,
+  observacion,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const solRes = await client.query(
+      `
+        SELECT s.id_solicitud, s.codigo_solicitud, s.estado_actual
+        FROM solicitud s
+        JOIN ciudadano c ON c.id_ciudadano = s.id_ciudadano
+        WHERE c.id_usuario = $1 AND s.id_solicitud = $2
+        FOR UPDATE OF s;
+      `,
+      [idUsuario, idSolicitud]
+    );
+
+    if (!solRes.rowCount) {
+      const e = new Error("Solicitud no encontrada.");
+      e.statusCode = 404;
+      throw e;
+    }
+
+    const solicitud = solRes.rows[0];
+    if (solicitud.estado_actual !== "OBSERVADA") {
+      const e = new Error(
+        "Solo puedes subsanar solicitudes que se encuentran en estado OBSERVADA."
+      );
+      e.statusCode = 409;
+      throw e;
+    }
+
+    await client.query(
+      `UPDATE solicitud SET estado_actual = 'EN_REVISION' WHERE id_solicitud = $1;`,
+      [idSolicitud]
+    );
+
+    // RN-10: trazabilidad del paso por corrección ciudadana hacia nueva revisión.
+    await client.query(
+      `
+        INSERT INTO historial_estado
+          (id_solicitud, id_usuario, estado_anterior, estado_nuevo, observacion)
+        VALUES ($1, $2, 'OBSERVADA', 'EN_CORRECCION', $3);
+      `,
+      [idSolicitud, idUsuario, observacion]
+    );
+
+    const histFinal = await client.query(
+      `
+        INSERT INTO historial_estado
+          (id_solicitud, id_usuario, estado_anterior, estado_nuevo, observacion)
+        VALUES ($1, $2, 'EN_CORRECCION', 'EN_REVISION', 'Subsanación enviada por el ciudadano para nueva revisión.')
+        RETURNING id_historial, fecha_operacion;
+      `,
+      [idSolicitud, idUsuario]
+    );
+
+    // Notificar al funcionario asignado activo si existe (CU-17).
+    const asigRes = await client.query(
+      `
+        SELECT f.id_usuario
+        FROM asignacion_solicitud a
+        JOIN funcionario f ON f.id_funcionario = a.id_funcionario
+        WHERE a.id_solicitud = $1 AND a.estado = 'ACTIVA'
+        LIMIT 1;
+      `,
+      [idSolicitud]
+    );
+
+    if (asigRes.rowCount > 0) {
+      await client.query(
+        `
+          INSERT INTO notificacion (id_usuario, id_solicitud, tipo, mensaje)
+          VALUES ($1, $2, 'SUBSANACION_RECIBIDA', $3);
+        `,
+        [
+          asigRes.rows[0].id_usuario,
+          idSolicitud,
+          `El ciudadano subsanó la solicitud ${solicitud.codigo_solicitud}: ${observacion}`,
+        ]
+      );
+    }
+
+    await client.query(
+      `
+        INSERT INTO auditoria (id_usuario, operacion, entidad_afectada, id_elemento_afectado, detalle)
+        VALUES ($1, 'SUBSANAR_SOLICITUD', 'solicitud', $2, $3);
+      `,
+      [
+        idUsuario,
+        idSolicitud,
+        JSON.stringify({
+          codigo_solicitud: solicitud.codigo_solicitud,
+          estado_anterior: "OBSERVADA",
+          estado_nuevo: "EN_REVISION",
+        }),
+      ]
+    );
+
+    await client.query("COMMIT");
+    return {
+      id_solicitud: idSolicitud,
+      codigo_solicitud: solicitud.codigo_solicitud,
+      estado_anterior: "OBSERVADA",
+      estado_nuevo: "EN_REVISION",
+      fecha_operacion: histFinal.rows[0].fecha_operacion,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function cancelarSolicitudCiudadano({
+  idUsuario,
+  idSolicitud,
+  motivo,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const solRes = await client.query(
+      `
+        SELECT s.id_solicitud, s.codigo_solicitud, s.estado_actual
+        FROM solicitud s
+        JOIN ciudadano c ON c.id_ciudadano = s.id_ciudadano
+        WHERE c.id_usuario = $1 AND s.id_solicitud = $2
+        FOR UPDATE OF s;
+      `,
+      [idUsuario, idSolicitud]
+    );
+
+    if (!solRes.rowCount) {
+      const e = new Error("Solicitud no encontrada.");
+      e.statusCode = 404;
+      throw e;
+    }
+
+    const solicitud = solRes.rows[0];
+    if (!ESTADOS_CANCELABLES.includes(solicitud.estado_actual)) {
+      const e = new Error(
+        `No es posible cancelar una solicitud en estado ${solicitud.estado_actual}.`
+      );
+      e.statusCode = 409;
+      throw e;
+    }
+
+    await client.query(
+      `UPDATE solicitud SET estado_actual = 'CANCELADA' WHERE id_solicitud = $1;`,
+      [idSolicitud]
+    );
+
+    const hist = await client.query(
+      `
+        INSERT INTO historial_estado
+          (id_solicitud, id_usuario, estado_anterior, estado_nuevo, observacion)
+        VALUES ($1, $2, $3, 'CANCELADA', $4)
+        RETURNING id_historial, fecha_operacion;
+      `,
+      [idSolicitud, idUsuario, solicitud.estado_actual, motivo]
+    );
+
+    await client.query(
+      `
+        INSERT INTO auditoria (id_usuario, operacion, entidad_afectada, id_elemento_afectado, detalle)
+        VALUES ($1, 'CANCELAR_SOLICITUD', 'solicitud', $2, $3);
+      `,
+      [
+        idUsuario,
+        idSolicitud,
+        JSON.stringify({
+          codigo_solicitud: solicitud.codigo_solicitud,
+          estado_anterior: solicitud.estado_actual,
+          estado_nuevo: "CANCELADA",
+        }),
+      ]
+    );
+
+    await client.query("COMMIT");
+    return {
+      id_solicitud: idSolicitud,
+      codigo_solicitud: solicitud.codigo_solicitud,
+      estado_anterior: solicitud.estado_actual,
+      estado_nuevo: "CANCELADA",
+      fecha_operacion: hist.rows[0].fecha_operacion,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

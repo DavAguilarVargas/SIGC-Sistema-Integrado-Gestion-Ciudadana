@@ -1,15 +1,16 @@
 import * as pagosService from "./pagos.service.js";
 
 function enviarError(res, error, mensajePorDefecto) {
-  console.error("[PAGOS ERROR]:", error);
   const status = Number(error?.status || error?.statusCode) || 500;
-  const message = error?.message || mensajePorDefecto;
+  if (status >= 500) {
+    console.error("[PAGOS ERROR]:", error);
+  }
+  const message =
+    status >= 500 ? mensajePorDefecto : error?.message || mensajePorDefecto;
+
   return res.status(status).json({
     success: false,
     message,
-    code: error?.code || null,
-    detail: error?.detail || null,
-    hint: error?.hint || null,
   });
 }
 

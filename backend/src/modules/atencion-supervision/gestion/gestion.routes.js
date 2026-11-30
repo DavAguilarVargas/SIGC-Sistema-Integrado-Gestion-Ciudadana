@@ -8,7 +8,7 @@ import * as gestionController from "./gestion.controller.js";
 
 const router = Router();
 
-// Observar y solicitar la correccion (EN_REVISION -> OBSERVADA).
+// Observar y solicitar la corrección (EN_REVISION -> OBSERVADA).
 router.post(
   "/solicitudes/:idSolicitud/observacion",
   validarOrigen,
@@ -16,7 +16,7 @@ router.post(
   gestionController.observarSolicitud
 );
 
-// Aprobar: pasa a PENDIENTE_PAGO o EN_EMISION segun el tramite.
+// Aprobar: pasa a PENDIENTE_PAGO o EN_EMISION según el trámite.
 router.post(
   "/solicitudes/:idSolicitud/aprobacion",
   validarOrigen,
@@ -24,12 +24,20 @@ router.post(
   gestionController.aprobarSolicitud
 );
 
-// Rechazar con justificacion obligatoria.
+// Rechazar con justificación obligatoria.
 router.post(
   "/solicitudes/:idSolicitud/rechazo",
   validarOrigen,
   autenticarSesion,
   gestionController.rechazarSolicitud
+);
+
+// Emitir resultado y finalizar el trámite (EN_EMISION -> FINALIZADA).
+router.post(
+  "/solicitudes/:idSolicitud/finalizacion",
+  validarOrigen,
+  autenticarSesion,
+  gestionController.finalizarSolicitud
 );
 
 export default router;

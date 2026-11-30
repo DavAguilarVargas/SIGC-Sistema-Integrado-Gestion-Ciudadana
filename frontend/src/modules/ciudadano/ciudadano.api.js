@@ -53,3 +53,44 @@ export async function subirDocumentoSolicitud(idSolicitud, formData) {
   });
   return confirmacion.data.data;
 }
+// Enviar subsanación de una solicitud observada (OBSERVADA -> EN_REVISION).
+export async function subsanarSolicitud(idSolicitud, payload) {
+  const respuesta = await api.post(
+    `/solicitudes/${idSolicitud}/subsanacion`,
+    payload
+  );
+  return respuesta.data.data;
+}
+
+// Cancelar una solicitud antes de su aprobación/finalización.
+export async function cancelarSolicitud(idSolicitud, payload) {
+  const respuesta = await api.post(
+    `/solicitudes/${idSolicitud}/cancelacion`,
+    payload
+  );
+  return respuesta.data.data;
+}
+// Consultar las órdenes de cobro asociadas a una solicitud del ciudadano.
+export async function listarOrdenesSolicitud(idSolicitud) {
+  const respuesta = await api.get("/atencion/ordenes-cobro", {
+    params: { id_solicitud: idSolicitud },
+  });
+  return respuesta.data.data || [];
+}
+
+// Generar orden de cobro para una solicitud aprobada pendiente de pago (CU-08).
+export async function generarOrdenCobroCiudadano(idSolicitud) {
+  const respuesta = await api.post("/atencion/ordenes-cobro", {
+    id_solicitud: Number(idSolicitud),
+  });
+  return respuesta.data.data;
+}
+
+// Registrar intento de pago de una orden vigente (CU-09, RN-07).
+export async function registrarPagoCiudadano(idOrden, payload) {
+  const respuesta = await api.post(
+    `/atencion/ordenes-cobro/${idOrden}/pagos`,
+    payload
+  );
+  return respuesta.data.data;
+}

@@ -14,6 +14,7 @@ import {
   establecerContextoSesion,
 } from "../../config/database.transaction.js";
 import {
+  normalizarDocumento,
   verificarIdentidadSegip,
   validarCredencialCiudadaniaDigital,
   verificarPruebaVidaBiometrica,
@@ -23,8 +24,9 @@ import {
   enmascararCelular,
   enviarPinCelular,
 } from "./notificacion.sms.js";
+
 // ============================================================
-// CONFIGURACION DE SESIONES
+// CONFIGURACION DE SESIONES Y CONSTANTES
 // ============================================================
 
 function leerMinutosConfiguracion(nombre, valorPredeterminado) {
@@ -55,14 +57,24 @@ const INACTIVIDAD_MAXIMA_MINUTOS = leerMinutosConfiguracion(
   30
 );
 
-const INACTIVIDAD_MAXIMA_SEGUNDOS =
-  INACTIVIDAD_MAXIMA_MINUTOS * 60;
+const INACTIVIDAD_MAXIMA_SEGUNDOS = INACTIVIDAD_MAXIMA_MINUTOS * 60;
 
 const ERROR_GENERICO_VERIFICACION =
   "No se pudo verificar la identidad con los datos ingresados.";
 
+const REGEX_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const REGEX_NOMBRE_USUARIO = /^[a-zA-Z0-9._-]{4,50}$/;
+
+const EXTENSIONES_BIOMETRIA = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
+
 function generarCodigoOtp() {
-  return String(randomInt(100000, 1000000)); // 6 dígitos criptográficamente seguros
+  return String(randomInt(100000, 1000000));
 }
 
 function hashSha256(valor) {
@@ -70,6 +82,9 @@ function hashSha256(valor) {
 }
 
 function compararHashesSeguro(hashA, hashB) {
+  if (typeof hashA !== "string" || typeof hashB !== "string") {
+    return false;
+  }
   const bufA = Buffer.from(hashA, "hex");
   const bufB = Buffer.from(hashB, "hex");
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
@@ -80,7 +95,6 @@ async function verificarCaptchaTurnstile(tokenCaptcha, ipOrigen) {
     throw crearErrorServicio("Completa la verificacion de seguridad.", 400);
   }
 
-  // En desarrollo puedes permitir un token de prueba si no hay clave configurada
   if (!process.env.TURNSTILE_SECRET_KEY) return true;
 
   const resp = await fetch(
@@ -104,10 +118,6 @@ async function verificarCaptchaTurnstile(tokenCaptcha, ipOrigen) {
 }
 
 // ============================================================
-// PASO 1: VALIDACION SEGIP + GENERACION DE OTP (NO CREA SESION)
-// ============================================================
-
-// ============================================================
 // PASO 1 REGISTRO: VALIDACION SEGIP + CELULAR (NO CREA SESION)
 // ============================================================
 
@@ -115,20 +125,31 @@ export async function iniciarRegistroCiudadano(
   datos = {},
   ipOrigen = "127.0.0.1"
 ) {
+  if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
+    throw crearErrorServicio("Los datos de registro no son validos.", 400);
+  }
+
   await verificarCaptchaTurnstile(datos.captcha_token, ipOrigen);
 
   const numeroDocumento = String(datos.numero_documento || "").trim();
   const complemento = String(datos.complemento || "").trim();
+  const documentoNormalizadoPrevio = normalizarDocumento(
+    numeroDocumento,
+    complemento
+  );
   const nombres = String(datos.nombres || "").trim();
   const apellidos = String(datos.apellidos || "").trim();
   const fechaNacimiento = String(datos.fecha_nacimiento || "").trim();
   const correo = String(datos.correo || "").trim().toLowerCase();
   const celular = normalizarCelularBolivia(datos.celular);
   const nombreUsuarioInput = String(datos.nombre_usuario || "").trim();
-  
   const contrasena = validarContrasena(datos.contrasena);
 
-  if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || correo.length > 150) {
+  if (
+    !correo ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) ||
+    correo.length > 150
+  ) {
     throw crearErrorServicio("Ingresa un correo electronico valido.", 400);
   }
 
@@ -146,8 +167,15 @@ export async function iniciarRegistroCiudadano(
     );
   }
 
+  if (nombreUsuarioInput && !REGEX_NOMBRE_USUARIO.test(nombreUsuarioInput)) {
+    throw crearErrorServicio(
+      "El nombre de usuario debe tener entre 4 y 50 caracteres (letras, numeros, punto, guion o guion bajo).",
+      400
+    );
+  }
+
   const intentos = await accesoRepository.contarIntentosRegistroRecientes({
-    numeroDocumento,
+    numeroDocumento: documentoNormalizadoPrevio,
     ipOrigen,
   });
 
@@ -169,14 +197,14 @@ export async function iniciarRegistroCiudadano(
   if (!validacionSegip.verificado) {
     throw crearErrorServicio(ERROR_GENERICO_VERIFICACION, 422);
   }
-const nombreUsuario =
+
+  const nombreUsuario =
     nombreUsuarioInput ||
     (await generarNombreUsuarioUnico({
       nombres: validacionSegip.nombresOficiales,
       apellidos: validacionSegip.apellidosOficiales,
       numeroDocumento: validacionSegip.documentoNormalizado,
     }));
- 
 
   const disponibilidad = await accesoRepository.verificarDisponibilidadCuenta({
     nombreUsuario,
@@ -218,9 +246,6 @@ const nombreUsuario =
       "Identidad SEGIP validada. Continua con la captura en vivo junto a tu Cédula de Identidad.",
   };
 }
-// ============================================================
-// PASO 2: CONFIRMAR OTP -> CREAR CUENTA Y EMITIR SESION
-// ============================================================
 
 // ============================================================
 // PASO 2 REGISTRO: BIOMETRIA DOCUMENTAL (SELFIE + CI) -> ACTIVAR CUENTA
@@ -230,7 +255,9 @@ export async function confirmarRegistroCiudadano({
   id_solicitud,
   archivoBiometrico,
 } = {}) {
-  if (!id_solicitud) {
+  const idSolicitudLimpio = String(id_solicitud || "").trim();
+
+  if (!REGEX_UUID.test(idSolicitudLimpio)) {
     throw crearErrorServicio("La solicitud de registro no es valida.", 400);
   }
 
@@ -241,121 +268,139 @@ export async function confirmarRegistroCiudadano({
     );
   }
 
-  return ejecutarTransaccion(async (client) => {
-    const solicitud = await accesoRepository.obtenerSolicitudRegistroPendiente(
-      id_solicitud,
-      client
-    );
+  let rutaAbsolutaGuardada = null;
 
-    if (
-      !solicitud ||
-      solicitud.consumido ||
-      new Date(solicitud.fecha_expiracion) <= new Date()
-    ) {
-      throw crearErrorServicio(
-        "La solicitud ha expirado o ya fue procesada. Inicia el registro nuevamente.",
-        410
+  try {
+    return await ejecutarTransaccion(async (client) => {
+      const solicitud = await accesoRepository.obtenerSolicitudRegistroPendiente(
+        idSolicitudLimpio,
+        client
       );
-    }
 
-    // 1. Validar prueba de vida y calcular SHA-256 de la captura
-    const resultadoBiometria = await verificarPruebaVidaBiometrica({
-      bufferImagen: archivoBiometrico.buffer,
-      mimeType: archivoBiometrico.mimetype,
-      numeroDocumento: solicitud.numero_documento,
-    });
+      if (
+        !solicitud ||
+        solicitud.consumido ||
+        new Date(solicitud.fecha_expiracion) <= new Date()
+      ) {
+        throw crearErrorServicio(
+          "La solicitud ha expirado o ya fue procesada. Inicia el registro nuevamente.",
+          410
+        );
+      }
 
-    if (!resultadoBiometria.verificado) {
-      throw crearErrorServicio(resultadoBiometria.mensaje, 422);
-    }
-
-    // 2. Guardar evidencia en almacenamiento local privado (o subir a Supabase Storage)
-    const carpetaEvidencias = path.resolve("uploads", "biometria");
-    await fs.mkdir(carpetaEvidencias, { recursive: true });
-
-    const nombreArchivo = `${solicitud.numero_documento}_${Date.now()}_${resultadoBiometria.hashSha256.slice(0, 12)}.jpg`;
-    const rutaRelativa = path.join("uploads", "biometria", nombreArchivo);
-    await fs.writeFile(path.resolve(rutaRelativa), archivoBiometrico.buffer);
-
-    // 3. Consumir solicitud y crear cuenta ciudadana
-    await accesoRepository.marcarSolicitudConsumida(id_solicitud, client);
-
-    const registro = await accesoRepository.registrarCuentaCiudadana(
-      {
-        nombreUsuario: solicitud.nombre_usuario,
-        correo: solicitud.correo,
-        celular: solicitud.celular,
-        claveHash: solicitud.clave_hash,
+      // 1. Validar prueba de vida y calcular SHA-256 de la captura
+      const resultadoBiometria = await verificarPruebaVidaBiometrica({
+        bufferImagen: archivoBiometrico.buffer,
+        mimeType: archivoBiometrico.mimetype,
         numeroDocumento: solicitud.numero_documento,
-        nombres: solicitud.nombres,
-        apellidos: solicitud.apellidos,
-        fechaNacimiento: solicitud.fecha_nacimiento,
-        fuenteVerificacion: solicitud.fuente_verificacion,
-        evidenciaBiometricaHash: resultadoBiometria.hashSha256,
-        evidenciaBiometricaRuta: rutaRelativa,
-      },
-      client
-    );
+      });
 
-    // 4. Emitir sesión y activar contexto CIUDADANO
-    const tokenSesion = generarTokenSesion();
-    const tokenHash = calcularHashToken(tokenSesion);
-    const fechaExpiracion = new Date(
-      Date.now() + DURACION_SESION_MINUTOS * 60 * 1000
-    );
+      if (!resultadoBiometria.verificado) {
+        throw crearErrorServicio(resultadoBiometria.mensaje, 422);
+      }
 
-    const sesion = await accesoRepository.crearSesion(
-      { idUsuario: registro.usuario.id_usuario, tokenHash, fechaExpiracion },
-      client
-    );
+      // 2. Guardar evidencia en almacenamiento local privado
+      const carpetaEvidencias = path.resolve("uploads", "biometria");
+      await fs.mkdir(carpetaEvidencias, { recursive: true });
 
-    await establecerContextoSesion(client, tokenHash);
+      const extension =
+        EXTENSIONES_BIOMETRIA[archivoBiometrico.mimetype] || ".jpg";
+      const nombreArchivo = `${solicitud.numero_documento}_${Date.now()}_${resultadoBiometria.hashSha256.slice(0, 12)}${extension}`;
+      const rutaRelativa = path.join("uploads", "biometria", nombreArchivo);
+      const rutaAbsoluta = path.resolve(rutaRelativa);
 
-    const seleccion = await accesoRepository.seleccionarContexto(
-      sesion.id_sesion,
-      registro.usuario.id_usuario,
-      registro.id_usuario_rol,
-      client
-    );
+      await fs.writeFile(rutaAbsoluta, archivoBiometrico.buffer);
+      rutaAbsolutaGuardada = rutaAbsoluta;
 
-    const contextos = await accesoRepository.obtenerContextosDisponibles(
-      registro.usuario.id_usuario,
-      client
-    );
+      // 3. Consumir solicitud y crear cuenta ciudadana
+      await accesoRepository.marcarSolicitudConsumida(
+        idSolicitudLimpio,
+        client
+      );
 
-    const permisos = await accesoRepository.obtenerPermisosContexto(
-      registro.usuario.id_usuario,
-      registro.id_usuario_rol,
-      client
-    );
+      const registro = await accesoRepository.registrarCuentaCiudadana(
+        {
+          nombreUsuario: solicitud.nombre_usuario,
+          correo: solicitud.correo,
+          celular: solicitud.celular,
+          claveHash: solicitud.clave_hash,
+          numeroDocumento: solicitud.numero_documento,
+          nombres: solicitud.nombres,
+          apellidos: solicitud.apellidos,
+          fechaNacimiento: solicitud.fecha_nacimiento,
+          fuenteVerificacion: solicitud.fuente_verificacion,
+          evidenciaBiometricaHash: resultadoBiometria.hashSha256,
+          evidenciaBiometricaRuta: rutaRelativa,
+        },
+        client
+      );
 
-    return {
-      tokenSesion,
-      usuario: {
-        id_usuario: registro.usuario.id_usuario,
-        nombre_usuario: registro.usuario.nombre_usuario,
-        correo: registro.usuario.correo,
-        tiene_perfil_ciudadano: true,
-        tiene_perfil_funcionario: false,
-        ciudadano: registro.ciudadano,
-      },
-      sesion: {
-        id_sesion: sesion.id_sesion,
-        id_usuario_rol_activo:
-          seleccion?.id_usuario_rol_activo ?? registro.id_usuario_rol,
-        fecha_creacion: sesion.fecha_creacion,
-        fecha_expiracion: sesion.fecha_expiracion,
-        ultima_actividad:
-          seleccion?.ultima_actividad ?? sesion.ultima_actividad,
-      },
-      contextoActivo: contextos.find(
-        (c) => Number(c.id_usuario_rol) === Number(registro.id_usuario_rol)
-      ),
-      permisos,
-      contextos,
-    };
-  });
+      // 4. Emitir sesión y activar contexto CIUDADANO
+      const tokenSesion = generarTokenSesion();
+      const tokenHash = calcularHashToken(tokenSesion);
+      const fechaExpiracion = new Date(
+        Date.now() + DURACION_SESION_MINUTOS * 60 * 1000
+      );
+
+      const sesion = await accesoRepository.crearSesion(
+        { idUsuario: registro.usuario.id_usuario, tokenHash, fechaExpiracion },
+        client
+      );
+
+      await establecerContextoSesion(client, tokenHash);
+
+      const seleccion = await accesoRepository.seleccionarContexto(
+        sesion.id_sesion,
+        registro.usuario.id_usuario,
+        registro.id_usuario_rol,
+        client
+      );
+
+      const contextos = await accesoRepository.obtenerContextosDisponibles(
+        registro.usuario.id_usuario,
+        client
+      );
+
+      const permisos = await accesoRepository.obtenerPermisosContexto(
+        registro.usuario.id_usuario,
+        registro.id_usuario_rol,
+        client
+      );
+
+      return {
+        tokenSesion,
+        usuario: {
+          id_usuario: registro.usuario.id_usuario,
+          nombre_usuario: registro.usuario.nombre_usuario,
+          correo: registro.usuario.correo,
+          tiene_perfil_ciudadano: true,
+          tiene_perfil_funcionario: false,
+          ciudadano: registro.ciudadano,
+        },
+        sesion: {
+          id_sesion: sesion.id_sesion,
+          id_usuario_rol_activo:
+            seleccion?.id_usuario_rol_activo ?? registro.id_usuario_rol,
+          fecha_creacion: sesion.fecha_creacion,
+          fecha_expiracion: sesion.fecha_expiracion,
+          ultima_actividad:
+            seleccion?.ultima_actividad ?? sesion.ultima_actividad,
+        },
+        contextoActivo: contextos.find(
+          (c) => Number(c.id_usuario_rol) === Number(registro.id_usuario_rol)
+        ),
+        permisos,
+        contextos,
+      };
+    });
+  } catch (error) {
+    if (rutaAbsolutaGuardada) {
+      await fs.unlink(rutaAbsolutaGuardada).catch(() => {});
+    }
+    throw error;
+  }
 }
+
 // ============================================================
 // UTILIDADES Y VALIDACIONES
 // ============================================================
@@ -363,7 +408,6 @@ export async function confirmarRegistroCiudadano({
 function crearErrorServicio(mensaje, statusCode = 400) {
   const error = new Error(mensaje);
   error.statusCode = statusCode;
-
   return error;
 }
 
@@ -386,97 +430,60 @@ function validarIdentificador(identificador) {
 }
 
 function validarContrasena(contrasena) {
-  if (
-    typeof contrasena !== "string" ||
-    contrasena.length === 0
-  ) {
-    throw crearErrorServicio(
-      "La contrasena es obligatoria."
-    );
+  if (typeof contrasena !== "string" || contrasena.length === 0) {
+    throw crearErrorServicio("La contrasena es obligatoria.");
   }
 
-  // No se eliminan espacios: pueden formar parte de la contrasena.
   return contrasena;
 }
 
 function validarIdPositivo(valor, nombreCampo) {
-  if (
-    typeof valor !== "string" &&
-    typeof valor !== "number"
-  ) {
+  if (typeof valor !== "string" && typeof valor !== "number") {
     throw crearErrorServicio(
       `${nombreCampo} debe ser un identificador valido.`
     );
   }
 
   if (typeof valor === "string" && valor.trim() === "") {
-    throw crearErrorServicio(
-      `${nombreCampo} es obligatorio.`
-    );
+    throw crearErrorServicio(`${nombreCampo} es obligatorio.`);
   }
 
   const id = Number(valor);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
-    throw crearErrorServicio(
-      `${nombreCampo} debe ser un entero positivo.`
-    );
+    throw crearErrorServicio(`${nombreCampo} debe ser un entero positivo.`);
   }
 
   return id;
 }
 
-// El token original se genera aleatoriamente.
-// En PostgreSQL solamente se almacena su hash SHA-256.
 function generarTokenSesion() {
   return randomBytes(32).toString("base64url");
 }
 
 function calcularHashToken(token) {
-  if (
-    typeof token !== "string" ||
-    !/^[A-Za-z0-9_-]{43}$/.test(token)
-  ) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return null;
   }
 
-  return createHash("sha256")
-    .update(token, "utf8")
-    .digest("hex");
+  return createHash("sha256").update(token, "utf8").digest("hex");
 }
-
 
 // ============================================================
 // 1. INICIO DE SESION
 // ============================================================
 
 export async function iniciarSesion(datos = {}) {
-  if (
-    datos === null ||
-    typeof datos !== "object" ||
-    Array.isArray(datos)
-  ) {
-    throw crearErrorServicio(
-      "Los datos de inicio de sesion no son validos."
-    );
+  if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
+    throw crearErrorServicio("Los datos de inicio de sesion no son validos.");
   }
 
-  const identificador = validarIdentificador(
-    datos.identificador
-  );
+  const identificador = validarIdentificador(datos.identificador);
+  const contrasena = validarContrasena(datos.contrasena);
 
-  const contrasena = validarContrasena(
-    datos.contrasena
-  );
-
-  // Buscar la cuenta antes de abrir una transaccion.
-  // La verificacion bcrypt no debe retener una conexion del pool.
   const usuario =
-    await accesoRepository.buscarUsuarioPorIdentificador(
-      identificador
-    );
+    await accesoRepository.buscarUsuarioPorIdentificador(identificador);
 
-  // No revelar si una cuenta existe o esta deshabilitada.
   if (
     !usuario ||
     usuario.estado !== "ACTIVO" ||
@@ -488,7 +495,6 @@ export async function iniciarSesion(datos = {}) {
     );
   }
 
-  // La verificacion de contrasena permanece en Node.js.
   const contrasenaCorrecta = await bcrypt.compare(
     contrasena,
     usuario.clave_hash
@@ -501,7 +507,6 @@ export async function iniciarSesion(datos = {}) {
     );
   }
 
-  // Generar el token y almacenar solamente su hash.
   const tokenSesion = generarTokenSesion();
   const tokenHash = calcularHashToken(tokenSesion);
 
@@ -510,26 +515,22 @@ export async function iniciarSesion(datos = {}) {
   );
 
   return ejecutarTransaccion(async (client) => {
-    // Crear primero la sesion dentro de la transaccion.
-    const sesion = await accesoRepository.crearSesion({
-      idUsuario: usuario.id_usuario,
-      tokenHash,
-      fechaExpiracion,
-    }, client);
+    const sesion = await accesoRepository.crearSesion(
+      {
+        idUsuario: usuario.id_usuario,
+        tokenHash,
+        fechaExpiracion,
+      },
+      client
+    );
 
-    // Establecer el contexto desde una sesion ya existente.
     await establecerContextoSesion(client, tokenHash);
 
-    // Obtener los contextos utilizando la identidad
-    // derivada de la sesion vigente.
-    const contextos =
-      await accesoRepository.obtenerContextosDisponibles(
-        usuario.id_usuario,
-        client
-      );
+    const contextos = await accesoRepository.obtenerContextosDisponibles(
+      usuario.id_usuario,
+      client
+    );
 
-    // Si no existen contextos, el ROLLBACK eliminara
-    // tambien la sesion que acaba de crearse.
     if (!Array.isArray(contextos) || contextos.length === 0) {
       throw crearErrorServicio(
         "La cuenta no tiene asignaciones de acceso activas.",
@@ -537,55 +538,43 @@ export async function iniciarSesion(datos = {}) {
       );
     }
 
-    // Nunca devolver clave_hash al controlador.
     return {
       tokenSesion,
-
       usuario: {
         id_usuario: usuario.id_usuario,
         nombre_usuario: usuario.nombre_usuario,
         correo: usuario.correo,
-        tiene_perfil_ciudadano:
-          usuario.tiene_perfil_ciudadano,
-        tiene_perfil_funcionario:
-          usuario.tiene_perfil_funcionario,
+        tiene_perfil_ciudadano: usuario.tiene_perfil_ciudadano,
+        tiene_perfil_funcionario: usuario.tiene_perfil_funcionario,
       },
-
       sesion: {
         id_sesion: sesion.id_sesion,
         fecha_creacion: sesion.fecha_creacion,
         fecha_expiracion: sesion.fecha_expiracion,
         ultima_actividad: sesion.ultima_actividad,
       },
-
       contextos,
     };
   });
 }
-
 
 // ============================================================
 // 2. VALIDACION DE SESION
 // ============================================================
 
 async function validarSesionConCliente(tokenHash, client) {
-  // El hash de sesion determina el contexto de la transaccion.
   await establecerContextoSesion(client, tokenHash);
 
-  // Comprobar existencia, estado de cuenta, expiracion,
-  // revocacion e inactividad maxima.
-  const sesion =
-    await accesoRepository.buscarSesionValida(
-      tokenHash,
-      INACTIVIDAD_MAXIMA_SEGUNDOS,
-      client
-    );
+  const sesion = await accesoRepository.buscarSesionValida(
+    tokenHash,
+    INACTIVIDAD_MAXIMA_SEGUNDOS,
+    client
+  );
 
   if (!sesion) {
     return null;
   }
 
-  // Actualizar actividad solamente despues de validar.
   const actividad = await accesoRepository.actualizarActividad(
     sesion.id_sesion,
     sesion.id_usuario,
@@ -593,7 +582,6 @@ async function validarSesionConCliente(tokenHash, client) {
     client
   );
 
-  // Puede haber ocurrido una revocacion concurrente.
   if (!actividad) {
     return null;
   }
@@ -601,12 +589,11 @@ async function validarSesionConCliente(tokenHash, client) {
   let permisos = [];
 
   if (sesion.id_usuario_rol_activo !== null) {
-    permisos =
-      await accesoRepository.obtenerPermisosContexto(
-        sesion.id_usuario,
-        sesion.id_usuario_rol_activo,
-        client
-      );
+    permisos = await accesoRepository.obtenerPermisosContexto(
+      sesion.id_usuario,
+      sesion.id_usuario_rol_activo,
+      client
+    );
   }
 
   return {
@@ -628,15 +615,11 @@ export async function validarSesion(tokenSesion) {
   });
 }
 
-
 // ============================================================
 // 3. SELECCION DE CONTEXTO
 // ============================================================
 
-export async function seleccionarContexto(
-  tokenSesion,
-  idUsuarioRol
-) {
+export async function seleccionarContexto(tokenSesion, idUsuarioRol) {
   const idRolUsuario = validarIdPositivo(
     idUsuarioRol,
     "El ID de asignacion de rol"
@@ -645,53 +628,34 @@ export async function seleccionarContexto(
   const tokenHash = calcularHashToken(tokenSesion);
 
   if (!tokenHash) {
-    throw crearErrorServicio(
-      "La sesion no es valida o ha expirado.",
-      401
-    );
+    throw crearErrorServicio("La sesion no es valida o ha expirado.", 401);
   }
 
   return ejecutarTransaccion(async (client) => {
-    // Validar la sesion usando el mismo cliente transaccional.
-    const sesion = await validarSesionConCliente(
-      tokenHash,
+    const sesion = await validarSesionConCliente(tokenHash, client);
+
+    if (!sesion) {
+      throw crearErrorServicio("La sesion no es valida o ha expirado.", 401);
+    }
+
+    const seleccion = await accesoRepository.seleccionarContexto(
+      sesion.id_sesion,
+      sesion.id_usuario,
+      idRolUsuario,
       client
     );
 
-    if (!sesion) {
-      throw crearErrorServicio(
-        "La sesion no es valida o ha expirado.",
-        401
-      );
-    }
-
-    // El repositorio verifica que la asignacion pertenezca
-    // al usuario y que continue habilitada.
-    const seleccion =
-      await accesoRepository.seleccionarContexto(
-        sesion.id_sesion,
-        sesion.id_usuario,
-        idRolUsuario,
-        client
-      );
-
     if (!seleccion) {
-      throw crearErrorServicio(
-        "El contexto solicitado no esta autorizado.",
-        403
-      );
+      throw crearErrorServicio("El contexto solicitado no esta autorizado.", 403);
     }
 
-    // Recuperar nuevamente los contextos disponibles.
-    const contextos =
-      await accesoRepository.obtenerContextosDisponibles(
-        sesion.id_usuario,
-        client
-      );
+    const contextos = await accesoRepository.obtenerContextosDisponibles(
+      sesion.id_usuario,
+      client
+    );
 
     const contextoActivo = contextos.find(
-      (contexto) =>
-        Number(contexto.id_usuario_rol) === idRolUsuario
+      (contexto) => Number(contexto.id_usuario_rol) === idRolUsuario
     );
 
     if (!contextoActivo) {
@@ -701,13 +665,11 @@ export async function seleccionarContexto(
       );
     }
 
-    // Los permisos corresponden exclusivamente al contexto activo.
-    const permisos =
-      await accesoRepository.obtenerPermisosContexto(
-        sesion.id_usuario,
-        idRolUsuario,
-        client
-      );
+    const permisos = await accesoRepository.obtenerPermisosContexto(
+      sesion.id_usuario,
+      idRolUsuario,
+      client
+    );
 
     return {
       usuario: {
@@ -715,21 +677,16 @@ export async function seleccionarContexto(
         nombre_usuario: sesion.nombre_usuario,
         correo: sesion.correo,
       },
-
       contextoActivo,
-
       permisos,
-
       sesion: {
         id_sesion: seleccion.id_sesion,
-        id_usuario_rol_activo:
-          seleccion.id_usuario_rol_activo,
+        id_usuario_rol_activo: seleccion.id_usuario_rol_activo,
         ultima_actividad: seleccion.ultima_actividad,
       },
     };
   });
 }
-
 
 // ============================================================
 // 4. CIERRE DE SESION
@@ -745,24 +702,21 @@ export async function cerrarSesion(tokenSesion) {
   return ejecutarTransaccion(async (client) => {
     await establecerContextoSesion(client, tokenHash);
 
-    // Solo se revoca una sesion que todavia sea valida.
-    const sesion =
-      await accesoRepository.buscarSesionValida(
-        tokenHash,
-        INACTIVIDAD_MAXIMA_SEGUNDOS,
-        client
-      );
+    const sesion = await accesoRepository.buscarSesionValida(
+      tokenHash,
+      INACTIVIDAD_MAXIMA_SEGUNDOS,
+      client
+    );
 
     if (!sesion) {
       return false;
     }
 
-    const revocacion =
-      await accesoRepository.revocarSesion(
-        sesion.id_sesion,
-        sesion.id_usuario,
-        client
-      );
+    const revocacion = await accesoRepository.revocarSesion(
+      sesion.id_sesion,
+      sesion.id_usuario,
+      client
+    );
 
     return revocacion !== null;
   });
@@ -776,29 +730,20 @@ export async function listarContextosDisponibles(tokenSesion) {
   const tokenHash = calcularHashToken(tokenSesion);
 
   if (!tokenHash) {
-    throw crearErrorServicio(
-      "La sesion no es valida o ha expirado.",
-      401
-    );
+    throw crearErrorServicio("La sesion no es valida o ha expirado.", 401);
   }
 
   return ejecutarTransaccion(async (client) => {
     await establecerContextoSesion(client, tokenHash);
 
-    // Obtener la identidad desde la sesion validada,
-    // no desde un identificador proporcionado por el cliente.
-    const sesion =
-      await accesoRepository.buscarSesionValida(
-        tokenHash,
-        INACTIVIDAD_MAXIMA_SEGUNDOS,
-        client
-      );
+    const sesion = await accesoRepository.buscarSesionValida(
+      tokenHash,
+      INACTIVIDAD_MAXIMA_SEGUNDOS,
+      client
+    );
 
     if (!sesion) {
-      throw crearErrorServicio(
-        "La sesion no es valida o ha expirado.",
-        401
-      );
+      throw crearErrorServicio("La sesion no es valida o ha expirado.", 401);
     }
 
     return accesoRepository.obtenerContextosDisponibles(
@@ -812,27 +757,13 @@ export async function listarContextosDisponibles(tokenSesion) {
 // 6. OPERACIONES CON SESION AUTENTICADA Y CONTEXTO TRANSACCIONAL
 // ============================================================
 
-// Ejecutar operaciones protegidas utilizando una unica conexion.
-//
-// La sesion se valida nuevamente dentro de la transaccion.
-// El mismo cliente PostgreSQL recibe el hash de sesion y se
-// entrega a todas las consultas de la operacion.
-//
-// La identidad, el contexto y los permisos provienen de PostgreSQL,
-// nunca de identificadores enviados por el navegador.
-//
-// exigirContextoActivo:
-//   true  -> exige que exista un contexto autorizado.
-//   false -> permite operaciones autenticadas sin contexto activo.
 export async function ejecutarConSesionValida(
   tokenSesion,
   operacion,
   { exigirContextoActivo = true } = {}
 ) {
   if (typeof operacion !== "function") {
-    throw new TypeError(
-      "La operacion transaccional debe ser una funcion."
-    );
+    throw new TypeError("La operacion transaccional debe ser una funcion.");
   }
 
   if (typeof exigirContextoActivo !== "boolean") {
@@ -841,39 +772,22 @@ export async function ejecutarConSesionValida(
     );
   }
 
-  // Reutilizar el mismo algoritmo SHA-256 del modulo de acceso.
   const tokenHash = calcularHashToken(tokenSesion);
 
   if (!tokenHash) {
-    throw crearErrorServicio(
-      "La sesion no es valida o ha expirado.",
-      401
-    );
+    throw crearErrorServicio("La sesion no es valida o ha expirado.", 401);
   }
 
   return ejecutarTransaccion(async (client) => {
-    // Validar sesion, actividad, cuenta, contexto y permisos
-    // utilizando la misma conexion transaccional.
-    const sesion = await validarSesionConCliente(
-      tokenHash,
-      client
-    );
+    const sesion = await validarSesionConCliente(tokenHash, client);
 
     if (!sesion) {
-      throw crearErrorServicio(
-        "La sesion no es valida o ha expirado.",
-        401
-      );
+      throw crearErrorServicio("La sesion no es valida o ha expirado.", 401);
     }
 
-    // Los servicios institucionales y ciudadanos protegidos
-    // requieren un contexto seleccionado y vigente.
     if (
       exigirContextoActivo &&
-      (
-        sesion.id_usuario_rol_activo == null ||
-        !sesion.contexto_activo
-      )
+      (sesion.id_usuario_rol_activo == null || !sesion.contexto_activo)
     ) {
       throw crearErrorServicio(
         "Debes seleccionar un contexto de acceso.",
@@ -881,192 +795,10 @@ export async function ejecutarConSesionValida(
       );
     }
 
-    // El servicio recibe la identidad y los permisos vigentes
-    // junto con el mismo cliente que contiene app.session_hash.
     return operacion(client, sesion);
   });
 }
-// ============================================================
-// 7. REGISTRO CIUDADANO CON CONTRASTACION SEGIP (CU-02)
-// ============================================================
 
-export async function registrarCiudadano(datos = {}) {
-  if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
-    throw crearErrorServicio("Los datos de registro no son validos.");
-  }
-
-  const numeroDocumento = String(datos.numero_documento || "").trim();
-  const complemento = String(datos.complemento || "").trim();
-  const nombres = String(datos.nombres || "").trim();
-  const apellidos = String(datos.apellidos || "").trim();
-  const fechaNacimiento = String(datos.fecha_nacimiento || "").trim();
-  const correo = String(datos.correo || "").trim().toLowerCase();
-  const nombreUsuarioInput = String(datos.nombre_usuario || "").trim();
-  const contrasena = validarContrasena(datos.contrasena);
-
-  if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || correo.length > 150) {
-    throw crearErrorServicio("Ingresa un correo electronico valido.");
-  }
-
-  if (contrasena.length < 8) {
-    throw crearErrorServicio(
-      "La contrasena debe tener al menos 8 caracteres."
-    );
-  }
-
-  // 1. Contrastar identidad con el adaptador simulado SEGIP (RN-03 / CP-01 / CP-02)
-  const validacionSegip = await verificarIdentidadSegip({
-    numeroDocumento,
-    complemento,
-    nombres,
-    apellidos,
-    fechaNacimiento,
-  });
-
-  if (!validacionSegip.verificado) {
-    throw crearErrorServicio(validacionSegip.mensaje, 422);
-  }
-
-  const nombreUsuario =
-    nombreUsuarioInput ||
-    `ci_${validacionSegip.documentoNormalizado.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
-
-  if (!/^[a-zA-Z0-9._-]{4,50}$/.test(nombreUsuario)) {
-    throw crearErrorServicio(
-      "El nombre de usuario debe tener entre 4 y 50 caracteres (letras, numeros, punto, guion o guion bajo)."
-    );
-  }
-
-  const claveHash = await bcrypt.hash(contrasena, 10);
-
-  return ejecutarTransaccion(async (client) => {
-    const disponibilidad = await accesoRepository.verificarDisponibilidadCuenta(
-      {
-        nombreUsuario,
-        correo,
-        numeroDocumento: validacionSegip.documentoNormalizado,
-      },
-      client
-    );
-
-    if (disponibilidad.documento_existe) {
-      throw crearErrorServicio(
-        "Ya existe una cuenta registrada con esta Cedula de Identidad.",
-        409
-      );
-    }
-
-    if (disponibilidad.correo_existe) {
-      throw crearErrorServicio(
-        "El correo electronico ya se encuentra registrado en el sistema.",
-        409
-      );
-    }
-
-    if (disponibilidad.usuario_existe) {
-      throw crearErrorServicio(
-        "El nombre de usuario ya esta en uso. Elige otro identificador.",
-        409
-      );
-    }
-
-    const registro = await accesoRepository.registrarCuentaCiudadana(
-      {
-        nombreUsuario,
-        correo,
-        claveHash,
-        numeroDocumento: validacionSegip.documentoNormalizado,
-        nombres: validacionSegip.nombresOficiales,
-        apellidos: validacionSegip.apellidosOficiales,
-        fechaNacimiento: validacionSegip.fechaNacimiento,
-        fuenteVerificacion: validacionSegip.fuente,
-      },
-      client
-    );
-
-    // Iniciar sesion automaticamente y activar su contexto CIUDADANO
-    const tokenSesion = generarTokenSesion();
-    const tokenHash = calcularHashToken(tokenSesion);
-    const fechaExpiracion = new Date(
-      Date.now() + DURACION_SESION_MINUTOS * 60 * 1000
-    );
-
-    const sesion = await accesoRepository.crearSesion(
-      {
-        idUsuario: registro.usuario.id_usuario,
-        tokenHash,
-        fechaExpiracion,
-      },
-      client
-    );
-
-    await establecerContextoSesion(client, tokenHash);
-
-    const seleccion = await accesoRepository.seleccionarContexto(
-      sesion.id_sesion,
-      registro.usuario.id_usuario,
-      registro.id_usuario_rol,
-      client
-    );
-
-    const contextos = await accesoRepository.obtenerContextosDisponibles(
-      registro.usuario.id_usuario,
-      client
-    );
-
-    const contextoActivo = contextos.find(
-      (c) => Number(c.id_usuario_rol) === Number(registro.id_usuario_rol)
-    );
-
-    const permisos = await accesoRepository.obtenerPermisosContexto(
-      registro.usuario.id_usuario,
-      registro.id_usuario_rol,
-      client
-    );
-
-    return {
-      tokenSesion,
-      usuario: {
-        id_usuario: registro.usuario.id_usuario,
-        nombre_usuario: registro.usuario.nombre_usuario,
-        correo: registro.usuario.correo,
-        tiene_perfil_ciudadano: true,
-        tiene_perfil_funcionario: false,
-        ciudadano: registro.ciudadano,
-      },
-      sesion: {
-        id_sesion: sesion.id_sesion,
-        id_usuario_rol_activo: seleccion?.id_usuario_rol_activo ?? registro.id_usuario_rol,
-        fecha_creacion: sesion.fecha_creacion,
-        fecha_expiracion: sesion.fecha_expiracion,
-        ultima_actividad: seleccion?.ultima_actividad ?? sesion.ultima_actividad,
-      },
-      contextoActivo,
-      permisos,
-      contextos,
-    };
-  });
-}
-
-// ============================================================
-// 8. ACCESO POR CIUDADANIA DIGITAL Y HOMOLOGACION POR CI (CU-04)
-// ============================================================
-
-// acceso.service.js
-// ============================================================
-// 8. ACCESO POR CIUDADANIA DIGITAL Y AUTO-APROVISIONAMIENTO JIT (CU-04)
-// ============================================================
-function enmascararCorreo(correo) {
-  const [usuario, dominio] = String(correo || "").split("@");
-  if (!usuario || !dominio) return "***";
-  const visible = usuario.slice(0, 2);
-  return `${visible}***@${dominio}`;
-}
-
-// ============================================================
-// 8. ACCESO POR CIUDADANIA DIGITAL EN 2 PASOS (CU-04 + 2FA)
-// ============================================================
-// ============================================================
 // ============================================================
 // 7. ACCESO POR CIUDADANIA DIGITAL EN 2 PASOS (JIT + PIN CELULAR)
 // ============================================================
@@ -1088,7 +820,10 @@ export async function iniciarAutenticacionCiudadaniaDigital(
   });
 
   if (!validacionCd.autenticado) {
-    throw crearErrorServicio(validacionCd.mensaje, 401);
+    throw crearErrorServicio(
+      validacionCd.mensaje,
+      validacionCd.statusCode || 401
+    );
   }
 
   const ciudadanoExistente = await accesoRepository.buscarCiudadanoPorDocumento(
@@ -1102,8 +837,7 @@ export async function iniciarAutenticacionCiudadaniaDigital(
     );
   }
 
-  const celularDestino =
-    ciudadanoExistente?.celular || validacionCd.celular;
+  const celularDestino = ciudadanoExistente?.celular || validacionCd.celular;
 
   if (!celularDestino) {
     throw crearErrorServicio(
@@ -1132,7 +866,6 @@ export async function iniciarAutenticacionCiudadaniaDigital(
     ciudadanoExistente?.fecha_nacimiento || validacionCd.fechaNacimiento
   );
 
-  // Previsualizar el usuario existente o el usuario único que se le asignará
   const usuarioSigc =
     ciudadanoExistente?.nombre_usuario ||
     (await generarNombreUsuarioUnico({
@@ -1193,7 +926,12 @@ export async function confirmarAutenticacionCiudadaniaDigital({
   id_desafio,
   codigo_otp,
 } = {}) {
-  if (!id_desafio || !/^\d{6}$/.test(String(codigo_otp || "").trim())) {
+  const idDesafioValido = validarIdPositivo(
+    id_desafio,
+    "El identificador del desafio"
+  );
+
+  if (!/^\d{6}$/.test(String(codigo_otp || "").trim())) {
     throw crearErrorServicio("El PIN de verificacion no es valido.", 400);
   }
 
@@ -1202,7 +940,7 @@ export async function confirmarAutenticacionCiudadaniaDigital({
 
   return ejecutarTransaccion(async (client) => {
     const desafio = await accesoRepository.obtenerDesafioAutenticacion(
-      id_desafio,
+      idDesafioValido,
       client
     );
 
@@ -1226,7 +964,7 @@ export async function confirmarAutenticacionCiudadaniaDigital({
 
     if (!compararHashesSeguro(desafio.otp_hash, otpHashIngresado)) {
       const estado = await accesoRepository.registrarIntentoDesafioFallido(
-        id_desafio,
+        idDesafioValido,
         client
       );
       const restantes = Math.max(0, 3 - estado.intentos_otp);
@@ -1239,7 +977,7 @@ export async function confirmarAutenticacionCiudadaniaDigital({
       );
     }
 
-    await accesoRepository.marcarDesafioConsumido(id_desafio, client);
+    await accesoRepository.marcarDesafioConsumido(idDesafioValido, client);
 
     let idUsuario = desafio.id_usuario;
     let idCiudadano = desafio.id_ciudadano;
@@ -1250,7 +988,6 @@ export async function confirmarAutenticacionCiudadaniaDigital({
     const fechaNacReal = formatearFechaSoloDia(desafio.fecha_nacimiento);
     const nombreCompleto = `${desafio.nombres} ${desafio.apellidos}`.trim();
 
-    // Si el ciudadano aún no existía en PostgreSQL, crear su cuenta con usuario único
     if (!idUsuario) {
       const nombreUsuarioJit = await generarNombreUsuarioUnico(
         {
@@ -1274,14 +1011,16 @@ export async function confirmarAutenticacionCiudadaniaDigital({
       );
 
       const correoJit = disp.correo_existe
-        ? `${nombreUsuarioJit}@ciudadaniadigital.gob.bo`
+        ? `${nombreUsuarioJit}.${Date.now().toString(36)}@ciudadaniadigital.gob.bo`
         : correoBase;
+
+      const celularJit = disp.celular_existe ? null : desafio.celular_destino;
 
       const alta = await accesoRepository.registrarCuentaCiudadana(
         {
           nombreUsuario: nombreUsuarioJit,
           correo: correoJit,
-          celular: desafio.celular_destino,
+          celular: celularJit,
           claveHash: claveHashJit,
           numeroDocumento: desafio.numero_documento,
           nombres: desafio.nombres,
@@ -1387,6 +1126,7 @@ export async function confirmarAutenticacionCiudadaniaDigital({
     };
   });
 }
+
 function formatearFechaSoloDia(valor) {
   if (!valor) return "";
   if (valor instanceof Date && !Number.isNaN(valor.getTime())) {
@@ -1423,7 +1163,6 @@ async function generarNombreUsuarioUnico(
     .filter(Boolean)
     .join(".");
 
-  // Ejemplo: carlos.mendoza.9201 (máximo 50 caracteres)
   const base = (
     baseIdentidad ? `${baseIdentidad}.${sufijoCi}` : `ciudadano.${digitosCi}`
   ).slice(0, 44);
