@@ -76,6 +76,17 @@ export async function listarSolicitudes({
 
   const resultado = await pool.query(
     `
+      WITH cola AS (
+        -- Turno de llegada por trámite: solo solicitudes que esperan
+        -- atención (REGISTRADA y EN_REVISION), sin depender de los filtros.
+        SELECT q.id_solicitud,
+          ROW_NUMBER() OVER (
+            PARTITION BY q.id_tramite ORDER BY q.fecha_registro, q.id_solicitud
+          )::int AS posicion_cola,
+          COUNT(*) OVER (PARTITION BY q.id_tramite)::int AS total_cola
+        FROM solicitud q
+        WHERE q.estado_actual IN ('REGISTRADA', 'EN_REVISION')
+      )
       SELECT
         s.id_solicitud,
         s.codigo_solicitud,
@@ -94,6 +105,8 @@ export async function listarSolicitudes({
         a.id_asignacion,
         a.id_funcionario AS id_funcionario_asignado,
         u_asig.nombre_usuario AS funcionario_asignado,
+        cola.posicion_cola,
+        cola.total_cola,
         COUNT(*) OVER() AS total
       FROM solicitud s
       INNER JOIN tramite t
@@ -107,6 +120,8 @@ export async function listarSolicitudes({
         ON f_asig.id_funcionario = a.id_funcionario
       LEFT JOIN usuario u_asig
         ON u_asig.id_usuario = f_asig.id_usuario
+      LEFT JOIN cola
+        ON cola.id_solicitud = s.id_solicitud
       ${where}
       ORDER BY s.fecha_limite ASC NULLS LAST, s.fecha_registro DESC
       LIMIT ${pLimite}

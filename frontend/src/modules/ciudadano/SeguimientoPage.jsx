@@ -54,6 +54,45 @@ function etiquetaEstadoDocumento(estado) {
   return ETIQUETAS_ESTADO_DOCUMENTO[estado] || estado || "Pendiente";
 }
 
+// Mensaje de transparencia sobre la cola de atención del trámite.
+// posicion_cola / total_cola vienen del backend; son null si la solicitud
+// no está esperando atención de la institución.
+function describirCola(sol) {
+  const posicion = sol?.posicion_cola;
+  const total = sol?.total_cola;
+
+  if (posicion != null && total != null) {
+    const delante = posicion - 1;
+    return {
+      activa: true,
+      etiqueta: `Turno ${posicion} de ${total}`,
+      mensaje:
+        delante === 0
+          ? "Tu solicitud es la próxima en ser atendida."
+          : `Hay ${delante} ${delante === 1 ? "solicitud" : "solicitudes"} antes que la tuya en este trámite.`,
+    };
+  }
+
+  if (sol?.estado_actual === "OBSERVADA" || sol?.estado_actual === "EN_CORRECCION") {
+    return {
+      activa: false,
+      etiqueta: "Fuera de la cola",
+      mensaje:
+        "Tu solicitud vuelve a la cola cuando corrijas las observaciones y la reenvíes.",
+    };
+  }
+
+  if (sol?.estado_actual === "PENDIENTE_PAGO") {
+    return {
+      activa: false,
+      etiqueta: "Pendiente de pago",
+      mensaje: "Tu solicitud continuará cuando se confirme el pago.",
+    };
+  }
+
+  return null;
+}
+
 function SeguimientoPage({ onBack, codigoInicial = "" }) {
   const [solicitudes, setSolicitudes] = useState([]);
   const [cargandoLista, setCargandoLista] = useState(true);
@@ -210,6 +249,8 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
     if (!detalle || !Array.isArray(detalle.documentos)) return [];
     return detalle.documentos;
   }, [detalle]);
+
+  const cola = useMemo(() => describirCola(detalle), [detalle]);
 
   const requiereAtencionCiudadana =
     detalle?.estado_actual === "OBSERVADA" ||
@@ -403,6 +444,16 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         </span>
                       )}
 
+                      {sol.posicion_cola != null && (
+                        <span
+                          className="demo-badge"
+                          title="Posición de tu solicitud en la cola de atención"
+                          style={{ alignSelf: "flex-start" }}
+                        >
+                          {describirCola(sol).etiqueta}
+                        </span>
+                      )}
+
                       <div className="tramite-card__metadata">
                         <div>
                           <span>
@@ -492,6 +543,33 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         </span>
                       </div>
                     </div>
+
+                    {cola && (
+                      <div
+                        className="inline-notice"
+                        role="status"
+                        aria-live="polite"
+                        style={{
+                          marginTop: 0,
+                          marginBottom: "18px",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "flex-start",
+                          gap: "4px",
+                        }}
+                      >
+                        <strong style={{ fontSize: cola.activa ? "1.4rem" : "1rem" }}>
+                          {cola.etiqueta}
+                        </strong>
+                        <span>{cola.mensaje}</span>
+                        {cola.activa && (
+                          <small>
+                            El turno se calcula por orden de llegada entre las
+                            solicitudes del mismo trámite que esperan atención.
+                          </small>
+                        )}
+                      </div>
+                    )}
 
                     {requiereAtencionCiudadana && (
                       <div
