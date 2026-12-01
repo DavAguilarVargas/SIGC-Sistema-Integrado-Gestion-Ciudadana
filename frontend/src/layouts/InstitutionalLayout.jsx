@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../api/http";
 import AtencionPage from "../modules/atencion/AtencionPage";
 import CiudadanoPage from "../modules/ciudadano/CiudadanoPage";
 import AuditoriaPage from "../modules/auditoria/AuditoriaPage";
@@ -65,17 +66,13 @@ const MODULOS_POR_PERFIL = {
 
 const PERMISOS_POR_MODULO = {
   dashboard: [],
-
   mis_solicitudes: [],
-
   solicitudes: [
     "SOLICITUD_UNIDAD_CONSULTAR",
     "SOLICITUD_ASIGNADA_CONSULTAR",
     "SOLICITUD_INSTITUCION_CONSULTAR",
   ],
-
   pagos: [],
-
   atencion: [
     "DOCUMENTO_REVISION_REGISTRAR",
     "OBSERVACION_REGISTRAR",
@@ -83,7 +80,6 @@ const PERMISOS_POR_MODULO = {
     "ESTADO_SOLICITUD_ACTUALIZAR",
     "RESULTADO_GESTION_REGISTRAR",
   ],
-
   supervision: [
     "SOLICITUD_ASIGNAR",
     "SOLICITUD_REASIGNAR",
@@ -92,9 +88,7 @@ const PERMISOS_POR_MODULO = {
     "CONTROL_TRAMITE_REGISTRAR",
     "INDICADOR_TRANSPARENCIA_CONSULTAR",
   ],
-
   auditoria: ["AUDITORIA_CONSULTAR"],
-
   administracion: [
     "INSTITUCION_ADMINISTRAR",
     "UNIDAD_ADMINISTRAR",
@@ -107,56 +101,98 @@ const PERMISOS_POR_MODULO = {
   ],
 };
 
-const METRICAS_DEMO = [
+const METRICAS_VACIAS = [
   {
     etiqueta: "Solicitudes registradas",
-    valor: "128",
-    detalle: "Total ilustrativo",
+    valor: "—",
+    detalle: "Cargando desde base de datos",
     simbolo: "▤",
   },
   {
     etiqueta: "En gestión",
-    valor: "34",
-    detalle: "Dato de demostración",
+    valor: "—",
+    detalle: "Cargando desde base de datos",
     simbolo: "◷",
   },
   {
     etiqueta: "Atendidas",
-    valor: "86",
-    detalle: "Dato de demostración",
+    valor: "—",
+    detalle: "Cargando desde base de datos",
     simbolo: "✓",
   },
   {
     etiqueta: "Pendientes",
-    valor: "8",
-    detalle: "Dato de demostración",
+    valor: "—",
+    detalle: "Cargando desde base de datos",
     simbolo: "!",
   },
 ];
 
-const ACTIVIDAD_DEMO = [
-  {
-    codigo: "SIGC-DEMO-001",
-    accion: "Solicitud recibida",
-    modulo: "Solicitudes",
-    tiempo: "Hace 15 minutos",
-  },
-  {
-    codigo: "SIGC-DEMO-002",
-    accion: "Solicitud en revisión",
-    modulo: "Atención",
-    tiempo: "Hace 40 minutos",
-  },
-  {
-    codigo: "SIGC-DEMO-003",
-    accion: "Actualización de estado",
-    modulo: "Solicitudes",
-    tiempo: "Hace 1 hora",
-  },
-];
+function formatearTiempoRelativo(fechaIso) {
+  if (!fechaIso) return "Reciente";
+  const fecha = new Date(fechaIso);
+  if (Number.isNaN(fecha.getTime())) return String(fechaIso);
+
+  const diffMin = Math.floor((Date.now() - fecha.getTime()) / 60000);
+  if (diffMin < 1) return "Hace un momento";
+  if (diffMin < 60) return `Hace ${diffMin} min`;
+
+  const diffHoras = Math.floor(diffMin / 60);
+  if (diffHoras < 24) return `Hace ${diffHoras} h`;
+
+  const diffDias = Math.floor(diffHoras / 24);
+  if (diffDias < 7) return `Hace ${diffDias} d`;
+
+  return fecha.toLocaleString("es-BO", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 function Dashboard({ usuario, modulosVisibles, onNavigate }) {
   const nombre = usuario?.nombre?.trim() || "Usuario";
+  const [resumen, setResumen] = useState({
+    etiquetaAlcance: "Cargando indicadores...",
+    metricas: METRICAS_VACIAS,
+    actividad: [],
+  });
+  const [cargando, setCargando] = useState(true);
+  const [errorResumen, setErrorResumen] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCargando(true);
+    setErrorResumen("");
+
+    api
+      .get("/resumen", { signal: controller.signal })
+      .then(({ data: payload }) => {
+        if (payload?.success && payload.data) {
+          setResumen(payload.data);
+        } else {
+          setErrorResumen(
+            payload?.message || "No se pudieron cargar los indicadores."
+          );
+        }
+      })
+      .catch((err) => {
+        if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError") {
+          return;
+        }
+        setErrorResumen(
+          err?.response?.data?.message ||
+            "No fue posible consultar los indicadores en tiempo real."
+        );
+      })
+      .finally(() => {
+        setCargando(false);
+      });
+
+    return () => controller.abort();
+  }, [usuario?.id, usuario?.contextoActivo?.id_usuario_rol]);
 
   return (
     <div className="institutional-dashboard">
@@ -168,7 +204,7 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
 
           <p>
             Desde este espacio puedes acceder a las funciones disponibles según
-            tu perfil en el sistema.
+            tu perfil y contexto institucional activo.
           </p>
         </div>
 
@@ -178,17 +214,25 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
         </div>
       </section>
 
+      {errorResumen && (
+        <div className="access-alert" role="alert">
+          {errorResumen}
+        </div>
+      )}
+
       <div className="institutional-section-heading">
         <div>
           <span className="institutional-eyebrow">INDICADORES</span>
           <h3>Resumen general</h3>
         </div>
 
-        <span className="institutional-demo-label">Datos ficticios</span>
+        <span className="institutional-demo-label">
+          {cargando ? "Actualizando..." : resumen.etiquetaAlcance}
+        </span>
       </div>
 
       <section className="institutional-metrics">
-        {METRICAS_DEMO.map((metrica) => (
+        {resumen.metricas.map((metrica) => (
           <article className="institutional-metric" key={metrica.etiqueta}>
             <div className="institutional-metric__top">
               <span>{metrica.etiqueta}</span>
@@ -212,26 +256,36 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
               <h3>Actividad reciente</h3>
             </div>
 
-            <span className="institutional-demo-label">Ejemplo</span>
+            <span className="institutional-demo-label">PostgreSQL</span>
           </div>
 
           <div className="institutional-activity">
-            {ACTIVIDAD_DEMO.map((actividad) => (
-              <article
-                className="institutional-activity__item"
-                key={actividad.codigo}
-              >
-                <span className="institutional-activity__dot" />
+            {cargando ? (
+              <p className="institutional-empty-text">
+                Consultando movimientos recientes...
+              </p>
+            ) : resumen.actividad.length === 0 ? (
+              <p className="institutional-empty-text">
+                Aún no existen movimientos registrados en este alcance.
+              </p>
+            ) : (
+              resumen.actividad.map((actividad, indice) => (
+                <article
+                  className="institutional-activity__item"
+                  key={`${actividad.codigo}-${actividad.fecha}-${indice}`}
+                >
+                  <span className="institutional-activity__dot" />
 
-                <div>
-                  <strong>{actividad.accion}</strong>
-                  <p>
-                    {actividad.codigo} · {actividad.modulo}
-                  </p>
-                  <small>{actividad.tiempo}</small>
-                </div>
-              </article>
-            ))}
+                  <div>
+                    <strong>{actividad.accion}</strong>
+                    <p>
+                      {actividad.codigo} · {actividad.modulo}
+                    </p>
+                    <small>{formatearTiempoRelativo(actividad.fecha)}</small>
+                  </div>
+                </article>
+              ))
+            )}
           </div>
         </section>
 
@@ -266,15 +320,6 @@ function Dashboard({ usuario, modulosVisibles, onNavigate }) {
             ))}
         </section>
       </div>
-
-      <div className="institutional-disclaimer">
-        <span>i</span>
-        <p>
-          Esta interfaz corresponde a un prototipo académico. Los indicadores,
-          códigos y registros mostrados son ficticios. No representan
-          información oficial ni operaciones reales de una institución pública.
-        </p>
-      </div>
     </div>
   );
 }
@@ -295,15 +340,6 @@ function ModuloEnPreparacion({ modulo }) {
       <div className="institutional-module-placeholder__status">
         <span className="institutional-status-dot" />
         Sección preparada para su desarrollo funcional
-      </div>
-
-      <div className="institutional-disclaimer">
-        <span>i</span>
-        <p>
-          Esta sección forma parte de la demostración académica. Sus
-          operaciones se incorporarán progresivamente y no se ejecutan
-          gestiones reales en esta versión.
-        </p>
       </div>
     </section>
   );
@@ -410,12 +446,12 @@ function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
         </nav>
 
         <div className="institutional-sidebar__footer">
-          <span className="institutional-sidebar__footer-mark">DEMO</span>
+          <span className="institutional-sidebar__footer-mark">SIGC</span>
 
           <p>
-            Prototipo académico
+            Gestión Ciudadana
             <br />
-            Entorno de demostración
+            Plataforma integrada
           </p>
         </div>
       </aside>
@@ -465,7 +501,7 @@ function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
 
             <span className="institutional-environment">
               <span />
-              ENTORNO DEMO
+              CONECTADO
             </span>
           </div>
 
@@ -496,7 +532,7 @@ function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
 
         <footer className="institutional-footer">
           <span>SIGC · Sistema Integrado de Gestión Ciudadana</span>
-          <span>Prototipo académico · Datos simulados</span>
+          <span>PostgreSQL · Datos en tiempo real</span>
         </footer>
       </div>
     </div>

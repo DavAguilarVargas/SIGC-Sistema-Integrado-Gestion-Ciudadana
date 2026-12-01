@@ -10,6 +10,7 @@ import solicitudesRoutes from "./modules/tramites-solicitudes/solicitudes/solici
 import notificacionesRoutes from "./modules/tramites-solicitudes/notificaciones/notificaciones.routes.js";
 import administracionRoutes from "./modules/administracion/administracion.routes.js";
 const app = express();
+import resumenRoutes from "./modules/resumen/resumen.routes.js";
 
 // Necesario detrás del proxy inverso de Render para cookies Secure
 if (process.env.NODE_ENV === "production") {
@@ -78,6 +79,7 @@ app.use("/api/solicitudes", solicitudesRoutes);
 app.use("/api/atencion", atencionRoutes);
 app.use("/api/notificaciones", notificacionesRoutes);
 app.use("/api/administracion", administracionRoutes);
+app.use("/api/resumen", resumenRoutes);
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({
