@@ -8,7 +8,7 @@ import accesoRoutes from "./modules/acceso/acceso.routes.js";
 import atencionRoutes from "./modules/atencion-supervision/atencion.routes.js";
 import solicitudesRoutes from "./modules/tramites-solicitudes/solicitudes/solicitudes.routes.js";
 import notificacionesRoutes from "./modules/tramites-solicitudes/notificaciones/notificaciones.routes.js";
-
+import administracionRoutes from "./modules/administracion/administracion.routes.js";
 const app = express();
 
 // Necesario detrás del proxy inverso de Render para cookies Secure
@@ -77,7 +77,7 @@ app.use("/api/solicitudes", solicitudesRoutes);
 // Rutas de atencion y supervision institucional.
 app.use("/api/atencion", atencionRoutes);
 app.use("/api/notificaciones", notificacionesRoutes);
-
+app.use("/api/administracion", administracionRoutes);
 // Respuesta para rutas inexistentes.
 app.use((req, res) => {
   res.status(404).json({

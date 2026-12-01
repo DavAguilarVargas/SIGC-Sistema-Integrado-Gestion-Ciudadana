@@ -6,11 +6,13 @@ import {
   aprobarSolicitud,
   asignarSolicitud,
   finalizarSolicitud,
+  listarControlesSupervision,
   listarFuncionariosAsignables,
   listarSolicitudes,
   observarSolicitud,
   obtenerIndicadoresSupervision,
   rechazarSolicitud,
+  registrarControlSupervision,
   listarAuditoria,
   emitirOrdenCobro,
   listarOrdenesCobro,
@@ -25,6 +27,14 @@ const FILTROS_INICIALES = {
   estado: "",
   vencidas: false,
 };
+
+const TIPOS_HALLAZGO = [
+  { value: "SEGUIMIENTO_PREVENTIVO", label: "Seguimiento preventivo" },
+  { value: "RETRASO_PLAZO", label: "Retraso de plazo" },
+  { value: "OBSERVACION_DOCUMENTAL", label: "Observación documental" },
+  { value: "INCUMPLIMIENTO_NORMATIVO", label: "Incumplimiento normativo" },
+  { value: "OTRO_HALLAZGO", label: "Otro hallazgo" },
+];
 
 const CONFIG_ACCION = {
   asignar: {
@@ -66,6 +76,15 @@ const CONFIG_ACCION = {
     placeholder:
       "Ej. Certificado Nro. CERT-2026-00412 emitido y disponible para el ciudadano...",
     boton: "Emitir y finalizar",
+  },
+  control: {
+    titulo: "Registrar control de supervisión",
+    descripcion:
+      "Registra un hallazgo o seguimiento inmutable sobre el trámite (RN-14). Esta acción no altera el estado actual de la solicitud.",
+    etiqueta: "Descripción del hallazgo o control *",
+    placeholder:
+      "Detalla la observación de supervisión, verificación de plazos o seguimiento preventivo...",
+    boton: "Registrar control",
   },
 };
 
@@ -113,7 +132,11 @@ function formatearDetalleAuditoria(detalleTexto) {
   }
 }
 
-function AtencionContenido() {
+function AtencionContenido({
+  permisos = [],
+  rol = "",
+  modoSupervision = false,
+}) {
   const [filtros, setFiltros] = useState(FILTROS_INICIALES);
   const [filtrosAplicados, setFiltrosAplicados] = useState(FILTROS_INICIALES);
 
@@ -128,6 +151,8 @@ function AtencionContenido() {
 
   const [accionActiva, setAccionActiva] = useState(null);
   const [textoAccion, setTextoAccion] = useState("");
+  const [tipoHallazgo, setTipoHallazgo] = useState("SEGUIMIENTO_PREVENTIVO");
+  const [estadoControl, setEstadoControl] = useState("ABIERTO");
   const [funcionarios, setFuncionarios] = useState([]);
   const [cargandoFuncionarios, setCargandoFuncionarios] = useState(false);
   const [idFuncionarioDestino, setIdFuncionarioDestino] = useState("");
@@ -137,6 +162,9 @@ function AtencionContenido() {
 
   const [indicadores, setIndicadores] = useState(null);
   const [cargandoIndicadores, setCargandoIndicadores] = useState(false);
+
+  const [controlesSupervision, setControlesSupervision] = useState([]);
+  const [cargandoControles, setCargandoControles] = useState(false);
 
   const [registrosAuditoria, setRegistrosAuditoria] = useState([]);
   const [cargandoAuditoria, setCargandoAuditoria] = useState(false);
@@ -152,6 +180,17 @@ function AtencionContenido() {
   const [reporteGestion, setReporteGestion] = useState(null);
   const [cargandoReporte, setCargandoReporte] = useState(false);
   const [estadoReporteFiltro, setEstadoReporteFiltro] = useState("");
+
+  const listaPermisos = Array.isArray(permisos)
+    ? permisos.map((p) => (typeof p === "string" ? p : p?.nombre))
+    : [];
+
+  const puedeSupervisar =
+    Boolean(modoSupervision) ||
+    String(rol).toUpperCase() === "SUPERVISOR_INSTITUCIONAL" ||
+    listaPermisos.includes("CONTROL_TRAMITE_REGISTRAR") ||
+    listaPermisos.includes("GESTION_SUPERVISAR") ||
+    Boolean(indicadores?.resumen);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -203,6 +242,29 @@ function AtencionContenido() {
     return () => controller.abort();
   }, [estadoReporteFiltro, recarga]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setCargandoControles(true);
+
+    listarControlesSupervision({ limite: 20 }, controller.signal)
+      .then((data) => {
+        setControlesSupervision(Array.isArray(data) ? data : []);
+      })
+      .catch((err) => {
+        if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") {
+          return;
+        }
+        setControlesSupervision([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setCargandoControles(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [recarga]);
+
   async function handleEmitirOrden(e) {
     e.preventDefault();
     setErrorAccion("");
@@ -238,6 +300,7 @@ function AtencionContenido() {
       setProcesandoCobro(false);
     }
   }
+
   async function handleRegistrarPagoOrden(orden, aprobar = true) {
     setErrorAccion("");
     setMensajeExito("");
@@ -375,6 +438,8 @@ function AtencionContenido() {
     setTextoAccion("");
     setErrorAccion("");
     setIdFuncionarioDestino("");
+    setTipoHallazgo("SEGUIMIENTO_PREVENTIVO");
+    setEstadoControl("ABIERTO");
 
     if (tipo === "asignar") {
       setCargandoFuncionarios(true);
@@ -417,7 +482,10 @@ function AtencionContenido() {
     }
 
     if (
-      (tipo === "observar" || tipo === "rechazar" || tipo === "finalizar") &&
+      (tipo === "observar" ||
+        tipo === "rechazar" ||
+        tipo === "finalizar" ||
+        tipo === "control") &&
       texto.length < 10
     ) {
       setErrorAccion("El texto debe tener al menos 10 caracteres.");
@@ -463,6 +531,15 @@ function AtencionContenido() {
         setMensajeExito(
           `Solicitud ${solicitud.codigo_solicitud} finalizada y notificada al ciudadano.`
         );
+      } else if (tipo === "control") {
+        await registrarControlSupervision(solicitud.id_solicitud, {
+          tipo_hallazgo: tipoHallazgo,
+          descripcion: texto,
+          estado: estadoControl,
+        });
+        setMensajeExito(
+          `Control de supervisión registrado para ${solicitud.codigo_solicitud} (estado del trámite sin cambios).`
+        );
       }
 
       setAccionActiva(null);
@@ -488,7 +565,9 @@ function AtencionContenido() {
       <header className="atencion-header">
         <div>
           <span className="atencion-eyebrow">GESTIÓN INSTITUCIONAL</span>
-          <h1>Bandeja de atención</h1>
+          <h1>
+            {modoSupervision ? "Supervisión y control" : "Bandeja de atención"}
+          </h1>
           <p>
             Consulta las solicitudes disponibles para tu contexto institucional y
             revisa su estado de atención.
@@ -580,6 +659,7 @@ function AtencionContenido() {
         pagina={pagina}
         totalPaginas={totalPaginas}
         total={total}
+        puedeSupervisar={puedeSupervisar}
         onAnterior={() => setPagina((actual) => Math.max(1, actual - 1))}
         onSiguiente={() =>
           setPagina((actual) => Math.min(totalPaginas, actual + 1))
@@ -595,6 +675,73 @@ function AtencionContenido() {
         onChangeEstadoFiltro={setEstadoReporteFiltro}
         onActualizar={() => setRecarga((actual) => actual + 1)}
       />
+
+      {puedeSupervisar && !cargandoControles && (
+        <section
+          className="atencion-auditoria"
+          aria-label="Controles de supervisión registrados"
+        >
+          <div className="atencion-auditoria__header">
+            <h3>Controles de supervisión registrados (CU-18)</h3>
+            <span>
+              {controlesSupervision.length}{" "}
+              {controlesSupervision.length === 1
+                ? "control inmutable"
+                : "controles inmutables"}
+            </span>
+          </div>
+
+          {controlesSupervision.length === 0 ? (
+            <p className="atencion-cobros__empty">
+              Aún no se han registrado controles de supervisión. Usa el botón
+              &ldquo;Control&rdquo; en cualquier solicitud para dejar un
+              hallazgo inmutable (RN-14).
+            </p>
+          ) : (
+            <div className="atencion-auditoria__table-wrap">
+              <table className="atencion-auditoria__table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Solicitud</th>
+                    <th>Tipo de hallazgo</th>
+                    <th>Descripción</th>
+                    <th>Supervisor</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {controlesSupervision.map((ctrl) => (
+                    <tr key={ctrl.id_control}>
+                      <td>
+                        {ctrl.fecha_control
+                          ? new Date(ctrl.fecha_control).toLocaleString("es-BO")
+                          : "—"}
+                      </td>
+                      <td>
+                        <strong>{ctrl.codigo_solicitud}</strong>
+                        <div className="atencion-cobros__sub">
+                          {ctrl.tramite}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="atencion-auditoria__badge">
+                          {ctrl.tipo_hallazgo}
+                        </span>
+                      </td>
+                      <td className="atencion-auditoria__detalle">
+                        {ctrl.descripcion}
+                      </td>
+                      <td>{ctrl.supervisor}</td>
+                      <td>{ctrl.estado}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       <section
         className="atencion-cobros"
@@ -916,6 +1063,50 @@ function AtencionContenido() {
                     />
                   </label>
                 </>
+              ) : accionActiva.tipo === "control" ? (
+                <>
+                  <label className="atencion-modal__field">
+                    <span>Tipo de hallazgo *</span>
+                    <select
+                      value={tipoHallazgo}
+                      onChange={(e) => setTipoHallazgo(e.target.value)}
+                      disabled={enviandoAccion}
+                      required
+                    >
+                      {TIPOS_HALLAZGO.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="atencion-modal__field">
+                    <span>Estado inicial del control *</span>
+                    <select
+                      value={estadoControl}
+                      onChange={(e) => setEstadoControl(e.target.value)}
+                      disabled={enviandoAccion}
+                      required
+                    >
+                      <option value="ABIERTO">ABIERTO</option>
+                      <option value="EN_SEGUIMIENTO">EN_SEGUIMIENTO</option>
+                    </select>
+                  </label>
+
+                  <label className="atencion-modal__field">
+                    <span>{configModal.etiqueta}</span>
+                    <textarea
+                      rows={4}
+                      maxLength={1000}
+                      value={textoAccion}
+                      onChange={(e) => setTextoAccion(e.target.value)}
+                      placeholder={configModal.placeholder}
+                      disabled={enviandoAccion}
+                      required
+                    />
+                  </label>
+                </>
               ) : (
                 <label className="atencion-modal__field">
                   <span>{configModal.etiqueta}</span>
@@ -969,10 +1160,10 @@ function AtencionContenido() {
   );
 }
 
-export default function AtencionPage() {
+export default function AtencionPage(props) {
   return (
     <ErrorBoundaryAtencion>
-      <AtencionContenido />
+      <AtencionContenido {...props} />
     </ErrorBoundaryAtencion>
   );
 }

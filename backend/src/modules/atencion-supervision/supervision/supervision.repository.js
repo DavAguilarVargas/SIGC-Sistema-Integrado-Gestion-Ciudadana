@@ -1,5 +1,6 @@
 import { pool } from "../../../config/database.js";
-
+// Añade arriba junto a import { pool }:
+import { crearError } from "../comun/atencion.utils.js";
 const ESTADOS_ACTIVOS_PLAZO = [
   "REGISTRADA",
   "EN_REVISION",
@@ -273,4 +274,215 @@ export async function obtenerReporteGestion({
     },
     por_tramite: porTramiteRes.rows,
   };
+}
+// Añade al final de supervision.repository.js:
+export async function listarControlesSupervision({
+  idInstitucion,
+  idUnidad = null,
+  idSolicitud = null,
+  limite = 30,
+}) {
+  const { whereSql, params } = construirFiltroAlcance({
+    idInstitucion,
+    idUnidad,
+  });
+
+  const condiciones = [whereSql];
+  const valores = [...params];
+
+  if (idSolicitud !== null) {
+    valores.push(idSolicitud);
+    condiciones.push(`ct.id_solicitud = $${valores.length}`);
+  }
+
+  valores.push(limite);
+  const idxLimite = valores.length;
+
+  const res = await pool.query(
+    `
+      SELECT
+        ct.id_control,
+        ct.id_solicitud,
+        s.codigo_solicitud,
+        s.estado_actual AS estado_solicitud,
+        t.nombre AS tramite,
+        ct.id_supervisor,
+        u.nombre_usuario AS supervisor,
+        ct.fecha_control,
+        ct.tipo_hallazgo,
+        ct.descripcion,
+        ct.estado
+      FROM control_tramite ct
+      INNER JOIN solicitud s
+        ON s.id_solicitud = ct.id_solicitud
+      INNER JOIN tramite t
+        ON t.id_tramite = s.id_tramite
+      INNER JOIN funcionario f
+        ON f.id_funcionario = ct.id_supervisor
+      INNER JOIN usuario u
+        ON u.id_usuario = f.id_usuario
+      WHERE ${condiciones.join(" AND ")}
+      ORDER BY ct.fecha_control DESC, ct.id_control DESC
+      LIMIT $${idxLimite};
+    `,
+    valores
+  );
+
+  return res.rows;
+}
+
+// CU-18 / RN-14: Registro inmutable de control de supervision sin alterar el estado del tramite.
+export async function registrarControlTramiteTransaccion({
+  idSolicitud,
+  idUsuarioSupervisor,
+  idInstitucion,
+  idUnidad = null,
+  tipoHallazgo,
+  descripcion,
+  estado = "ABIERTO",
+}) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const supRes = await client.query(
+      `
+        SELECT DISTINCT f.id_funcionario
+        FROM funcionario f
+        INNER JOIN funcionario_unidad fu
+          ON fu.id_funcionario = f.id_funcionario
+         AND fu.estado = 'ACTIVO'
+        INNER JOIN unidad_organizativa uo
+          ON uo.id_unidad = fu.id_unidad
+         AND uo.estado = 'ACTIVA'
+        WHERE f.id_usuario = $1
+          AND f.estado = 'ACTIVO'
+          AND uo.id_institucion = $2
+          AND ($3::int IS NULL OR fu.id_unidad = $3::int)
+        LIMIT 1;
+      `,
+      [idUsuarioSupervisor, idInstitucion, idUnidad ?? null]
+    );
+
+    if (supRes.rowCount === 0) {
+      throw crearError(
+        "Tu usuario no tiene un perfil de funcionario supervisor activo en este contexto.",
+        403
+      );
+    }
+
+    const idSupervisor = supRes.rows[0].id_funcionario;
+
+    const { whereSql, params } = construirFiltroAlcance({
+      idInstitucion,
+      idUnidad,
+    });
+
+    const solRes = await client.query(
+      `
+        SELECT
+          s.id_solicitud,
+          s.codigo_solicitud,
+          s.estado_actual
+        FROM solicitud s
+        INNER JOIN tramite t
+          ON t.id_tramite = s.id_tramite
+        WHERE s.id_solicitud = $${params.length + 1}
+          AND ${whereSql}
+        FOR SHARE OF s;
+      `,
+      [...params, idSolicitud]
+    );
+
+    if (solRes.rowCount === 0) {
+      throw crearError("Solicitud no encontrada en tu ambito de supervision.", 404);
+    }
+
+    const solicitud = solRes.rows[0];
+
+    const insertControl = await client.query(
+      `
+        INSERT INTO control_tramite (
+          id_solicitud,
+          id_supervisor,
+          tipo_hallazgo,
+          descripcion,
+          estado
+        )
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING *;
+      `,
+      [idSolicitud, idSupervisor, tipoHallazgo, descripcion, estado]
+    );
+
+    const control = insertControl.rows[0];
+
+    // Notificar al funcionario asignado activo si existe (CU-17)
+    const asigRes = await client.query(
+      `
+        SELECT f.id_usuario
+        FROM asignacion_solicitud a
+        INNER JOIN funcionario f
+          ON f.id_funcionario = a.id_funcionario
+        WHERE a.id_solicitud = $1
+          AND a.estado = 'ACTIVA'
+        LIMIT 1;
+      `,
+      [idSolicitud]
+    );
+
+    if (
+      asigRes.rowCount > 0 &&
+      Number(asigRes.rows[0].id_usuario) !== Number(idUsuarioSupervisor)
+    ) {
+      await client.query(
+        `
+          INSERT INTO notificacion (id_usuario, id_solicitud, tipo, mensaje)
+          VALUES ($1, $2, 'CONTROL_SUPERVISION', $3);
+        `,
+        [
+          asigRes.rows[0].id_usuario,
+          idSolicitud,
+          `Control de supervision (${tipoHallazgo}) registrado en la solicitud ${solicitud.codigo_solicitud}: ${descripcion}`,
+        ]
+      );
+    }
+
+    // RN-15: auditoria inmutable
+    await client.query(
+      `
+        INSERT INTO auditoria (
+          id_usuario,
+          operacion,
+          entidad_afectada,
+          id_elemento_afectado,
+          detalle
+        )
+        VALUES ($1, 'REGISTRAR_CONTROL_TRAMITE', 'control_tramite', $2, $3);
+      `,
+      [
+        idUsuarioSupervisor,
+        control.id_control,
+        JSON.stringify({
+          id_solicitud: idSolicitud,
+          codigo_solicitud: solicitud.codigo_solicitud,
+          estado_solicitud_sin_cambios: solicitud.estado_actual,
+          tipo_hallazgo: tipoHallazgo,
+          estado_control: estado,
+        }),
+      ]
+    );
+
+    await client.query("COMMIT");
+    return {
+      ...control,
+      codigo_solicitud: solicitud.codigo_solicitud,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import AtencionPage from "../modules/atencion/AtencionPage";
 import CiudadanoPage from "../modules/ciudadano/CiudadanoPage";
+import AuditoriaPage from "../modules/auditoria/AuditoriaPage";
+import AdministracionPage from "../modules/administracion/AdministracionPage";
 import "./InstitutionalLayout.css";
 
 const MODULOS = {
@@ -58,6 +60,7 @@ const MODULOS_POR_PERFIL = {
     "supervision",
   ],
   AUDITOR: ["dashboard", "auditoria"],
+  ADMINISTRADOR_SIGC: ["dashboard", "administracion"],
 };
 
 const PERMISOS_POR_MODULO = {
@@ -474,9 +477,18 @@ function InstitutionalLayout({ usuario, permisos = [], error, onLogout }) {
             />
           ) : moduloActivoVisible === "mis_solicitudes" ? (
             <CiudadanoPage usuario={usuario} />
-          ) : moduloActivoVisible === "atencion" ||
+          ) : moduloActivoVisible === "solicitudes" ||
+            moduloActivoVisible === "atencion" ||
             moduloActivoVisible === "supervision" ? (
-            <AtencionPage />
+            <AtencionPage
+              permisos={listaPermisos}
+              rol={rolNormalizado}
+              modoSupervision={moduloActivoVisible === "supervision"}
+            />
+          ) : moduloActivoVisible === "auditoria" ? (
+            <AuditoriaPage />
+          ) : moduloActivoVisible === "administracion" ? (
+            <AdministracionPage />
           ) : (
             <ModuloEnPreparacion modulo={moduloActual} />
           )}

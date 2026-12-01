@@ -184,3 +184,28 @@ export async function obtenerReporteGestion(params = {}, signal) {
   }
   return payload.data;
 }
+export async function listarControlesSupervision(params = {}, signal) {
+  const { data: payload } = await api.get("/atencion/controles", {
+    params,
+    signal,
+  });
+  if (!payload?.success) {
+    throw new Error(
+      payload?.message || "No se pudieron cargar los controles de supervisión."
+    );
+  }
+  return payload.data || [];
+}
+
+export async function registrarControlSupervision(idSolicitud, body) {
+  const { data: payload } = await api.post(
+    `/atencion/solicitudes/${idSolicitud}/controles`,
+    body
+  );
+  if (!payload?.success) {
+    throw new Error(
+      payload?.message || "No se pudo registrar el control de supervisión."
+    );
+  }
+  return payload.data;
+}

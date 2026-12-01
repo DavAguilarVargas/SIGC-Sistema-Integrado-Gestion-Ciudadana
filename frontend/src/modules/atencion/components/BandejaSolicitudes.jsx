@@ -21,6 +21,7 @@ export default function BandejaSolicitudes({
   pagina,
   totalPaginas,
   total,
+  puedeSupervisar = false,
   onAnterior,
   onSiguiente,
   onReintentar,
@@ -178,6 +179,17 @@ export default function BandejaSolicitudes({
                             }
                           >
                             Emitir y finalizar
+                          </button>
+                        )}
+                        {puedeSupervisar && (
+                          <button
+                            className="atencion-button atencion-button--light"
+                            type="button"
+                            onClick={() =>
+                              onAbrirAccion?.(solicitud, "control")
+                            }
+                          >
+                            Control
                           </button>
                         )}
                       </div>

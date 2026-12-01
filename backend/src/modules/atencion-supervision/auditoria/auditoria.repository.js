@@ -1,6 +1,9 @@
 export async function listarRegistrosAuditoria({
   operacion = "",
   entidadAfectada = "",
+  usuario = "",
+  fechaDesde = "",
+  fechaHasta = "",
   limite = 25,
   desplazamiento = 0,
   client,
@@ -27,16 +30,35 @@ export async function listarRegistrosAuditoria({
     idx += 1;
   }
 
-  const whereSql =
-    condiciones.length > 0
-      ? `WHERE ${condiciones.join(" AND ")}`
-      : "";
+  if (usuario !== "") {
+    condiciones.push(
+      `(u.nombre_usuario ILIKE $${idx} OR u.correo ILIKE $${idx} OR CAST(a.id_usuario AS TEXT) = $${idx + 1})`
+    );
+    valores.push(`%${usuario}%`, usuario);
+    idx += 2;
+  }
 
-  // El conteo y el listado utilizan la misma conexion y transaccion.
+  if (fechaDesde !== "") {
+    condiciones.push(`a.fecha_hora >= $${idx}::date`);
+    valores.push(fechaDesde);
+    idx += 1;
+  }
+
+  if (fechaHasta !== "") {
+    condiciones.push(`a.fecha_hora < ($${idx}::date + INTERVAL '1 day')`);
+    valores.push(fechaHasta);
+    idx += 1;
+  }
+
+  const whereSql =
+    condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "";
+
   const countRes = await client.query(
     `
       SELECT COUNT(*)::int AS total
       FROM auditoria a
+      LEFT JOIN usuario u
+        ON u.id_usuario = a.id_usuario
       ${whereSql};
     `,
     valores
@@ -48,7 +70,8 @@ export async function listarRegistrosAuditoria({
     `
       SELECT
         a.*,
-        u.nombre_usuario
+        u.nombre_usuario,
+        u.correo
       FROM auditoria a
       LEFT JOIN usuario u
         ON u.id_usuario = a.id_usuario

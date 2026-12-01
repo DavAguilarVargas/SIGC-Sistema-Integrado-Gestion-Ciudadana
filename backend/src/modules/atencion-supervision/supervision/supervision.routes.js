@@ -1,5 +1,8 @@
 import { Router } from "express";
-import { autenticarSesion } from "../../../middlewares/auth.middleware.js";
+import {
+  autenticarSesion,
+  validarOrigen,
+} from "../../../middlewares/auth.middleware.js";
 import * as supervisionController from "./supervision.controller.js";
 
 const router = Router();
@@ -14,6 +17,19 @@ router.get(
   "/reportes",
   autenticarSesion,
   supervisionController.obtenerReporteGestion
+);
+
+router.get(
+  "/controles",
+  autenticarSesion,
+  supervisionController.listarControles
+);
+
+router.post(
+  "/solicitudes/:idSolicitud/controles",
+  validarOrigen,
+  autenticarSesion,
+  supervisionController.registrarControl
 );
 
 export default router;
