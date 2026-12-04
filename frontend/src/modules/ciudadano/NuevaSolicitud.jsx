@@ -374,7 +374,7 @@ function NuevaSolicitud({ tramite, usuario, onBack, onCreated }) {
             </div>
           </div>
 
-          <div className="detail-facts" style={{ marginBottom: "24px", background: "#ffffff" }}>
+          <div className="detail-facts" style={{ marginBottom: "24px", background: "var(--color-surface)" }}>
             <div className="detail-fact">
               <span>
                 <small>Costo publicado</small>
@@ -556,7 +556,7 @@ function NuevaSolicitud({ tramite, usuario, onBack, onCreated }) {
                           padding: "14px",
                           border: "1px solid var(--sigc-border)",
                           borderRadius: "8px",
-                          background: "#fbfcfa",
+                          background: "var(--color-canvas)",
                         }}
                       >
                         <span style={{ flex: 1 }}>
@@ -628,7 +628,7 @@ function NuevaSolicitud({ tramite, usuario, onBack, onCreated }) {
                 style={{
                   marginTop: "18px",
                   padding: "14px",
-                  border: "1px dashed #c7d6cc",
+                  border: "1px dashed var(--color-border-input)",
                   borderRadius: "8px",
                 }}
               >

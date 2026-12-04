@@ -1,0 +1,66 @@
+/* ==========================================================================
+   SIGC · Tokens de diseño oficiales
+   Única fuente de verdad para colores. No usar hexadecimales fuera de este
+   archivo: en el resto del proyecto se consumen siempre con var(--token).
+   ========================================================================== */
+
+:root {
+  /* Marca */
+  --color-brand-dark: #18312c;      /* Hero, navbar, footer */
+  --color-brand-primary: #274e46;   /* Botones primarios, íconos, enlaces activos */
+  --color-brand-hover: #1e3d36;     /* Hover de botones primarios */
+  --color-brand-soft: #e6efea;      /* Fondos de íconos, contadores, badges sutiles */
+
+  /* Acento */
+  --color-accent: #d98a2b;          /* CTA sobre fondos oscuros, highlights */
+  --color-accent-strong: #9a5b13;   /* Texto de contraste sobre ámbar claro */
+  --color-accent-soft: #fef3c7;     /* Badges de aviso, etiquetas DEMOSTRACIÓN */
+
+  /* Superficies y bordes */
+  --color-canvas: #f6f7f5;          /* Fondo general de página */
+  --color-surface: #ffffff;         /* Tarjetas, modales, contenedores */
+  --color-border: #e2e6e4;          /* Bordes y divisores sutiles */
+  --color-border-input: #cbd2cf;    /* Inputs, selectores, botón secundario */
+
+  /* Tipografía */
+  --color-text: #111c1a;            /* Títulos y encabezados */
+  --color-text-secondary: #4b5855;  /* Subtítulos y descripciones */
+  --color-text-tertiary: #7a8683;   /* Placeholders y metadatos */
+  --color-text-on-dark: #ffffff;    /* Títulos sobre fondos oscuros */
+  --color-text-on-dark-secondary: #c8d6d2;
+
+  /* Estados semánticos */
+  --color-success: #15693f;
+  --color-success-bg: #e3f5ec;
+  --color-warning: #9a5b13;
+  --color-warning-bg: #fef3c7;
+  --color-error: #b42318;
+  --color-error-bg: #fee4e2;
+  --color-info: #1d4ed8;
+  --color-info-bg: #eff6ff;
+
+  /* Fondo del velo de modales: tinte del texto principal, único valor con transparencia */
+  --color-overlay: rgba(17, 28, 26, 0.55);
+
+  /* Forma */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --border-card: 1px solid var(--color-border);
+  --focus-ring: 2px solid var(--color-brand-primary);
+
+  /* Alias heredados: todo var(--sigc-*) / var(--citizen-*) existente ya cumple la paleta */
+  --sigc-ink: var(--color-text);
+  --sigc-ink-soft: var(--color-text-secondary);
+  --sigc-green: var(--color-brand-primary);
+  --sigc-green-dark: var(--color-brand-hover);
+  --sigc-green-light: var(--color-brand-soft);
+  --sigc-paper: var(--color-canvas);
+  --sigc-white: var(--color-surface);
+  --sigc-text: var(--color-text);
+  --sigc-muted: var(--color-text-secondary);
+  --sigc-border: var(--color-border);
+  --sigc-danger: var(--color-error);
+  --sigc-radius: var(--radius-md);
+  --sigc-shadow: none;
+}

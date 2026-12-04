@@ -793,7 +793,7 @@ function AtencionContenido({
         </div>
 
         {errorAccion && !accionActiva && (
-          <p className="atencion-cobros__empty" style={{ color: "#9e2a2b" }}>
+          <p className="atencion-cobros__empty" style={{ color: "var(--color-error)" }}>
             {errorAccion}
           </p>
         )}

@@ -5,7 +5,7 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
-  color: #51636b;
+  color: var(--color-text-secondary);
   font-size: 14px;
 }
 
@@ -17,18 +17,18 @@
 .notif-toolbar button,
 .notif-item__read {
   padding: 7px 13px;
-  color: #365e54;
+  color: var(--color-brand-primary);
   font: inherit;
   font-size: 13px;
-  background: #fff;
-  border: 1px solid #c9d6d0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-input);
   border-radius: 8px;
   cursor: pointer;
 }
 
 .notif-toolbar button:hover:not(:disabled),
 .notif-item__read:hover {
-  background: #eef3f0;
+  background: var(--color-canvas);
 }
 
 .notif-toolbar button:disabled {
@@ -39,14 +39,14 @@
 .notif-error {
   margin: 0 0 14px;
   padding: 10px 14px;
-  color: #7d2a22;
-  background: #f8e3df;
-  border: 1px solid #e3b7b0;
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error);
   border-radius: 10px;
 }
 
 .notif-empty {
-  color: #51636b;
+  color: var(--color-text-secondary);
 }
 
 .notif-list {
@@ -59,14 +59,14 @@
 
 .notif-item {
   padding: 14px 16px;
-  background: #fff;
-  border: 1px solid #e3e9e5;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
 }
 
 .notif-item--nueva {
-  border-left: 4px solid #52786e;
-  background: #f7faf8;
+  border-left: 4px solid var(--color-brand-primary);
+  background: var(--color-canvas);
 }
 
 .notif-item__top {
@@ -79,7 +79,7 @@
 
 .notif-item__top time {
   margin-left: auto;
-  color: #7a8a91;
+  color: var(--color-text-tertiary);
 }
 
 .notif-item p {
@@ -99,33 +99,33 @@
 }
 
 .notif-tag--observada {
-  color: #7a5200;
-  background: #fbefcf;
+  color: var(--color-error);
+  background: var(--color-error-bg);
 }
 
 .notif-tag--aprobada {
-  color: #1f5a3a;
-  background: #dcf0e3;
+  color: var(--color-success);
+  background: var(--color-success-bg);
 }
 
 .notif-tag--rechazada {
-  color: #7d2a22;
-  background: #f8e3df;
+  color: var(--color-error);
+  background: var(--color-error-bg);
 }
 
 .notif-tag--general {
-  color: #365e54;
-  background: #e3ece8;
+  color: var(--color-brand-primary);
+  background: var(--color-brand-soft);
 }
 
 .ciudadano-nav-badge {
   margin-left: auto;
   min-width: 20px;
   padding: 1px 7px;
-  color: #fff;
+  color: var(--color-text-on-dark);
   font-size: 12px;
   font-weight: 700;
   text-align: center;
-  background: #c0392b;
+  background: var(--color-error);
   border-radius: 999px;
 }

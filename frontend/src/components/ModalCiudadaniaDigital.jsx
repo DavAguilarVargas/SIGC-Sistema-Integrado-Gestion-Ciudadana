@@ -175,9 +175,9 @@ export default function ModalCiudadaniaDigital({
         {/* Barra simulada de navegador externo (IdP) */}
         <div style={styles.barraNavegador}>
           <div style={styles.puntos}>
-            <span style={{ ...styles.punto, backgroundColor: "#ef4444" }} />
-            <span style={{ ...styles.punto, backgroundColor: "#f59e0b" }} />
-            <span style={{ ...styles.punto, backgroundColor: "#10b981" }} />
+            <span style={{ ...styles.punto, backgroundColor: "var(--color-error)" }} />
+            <span style={{ ...styles.punto, backgroundColor: "var(--color-accent)" }} />
+            <span style={{ ...styles.punto, backgroundColor: "var(--color-success)" }} />
           </div>
           <div style={styles.urlBar}>
             🔒 https://ciudadaniadigital.bo/oauth/authorize?client_id=sigc_bo
@@ -433,7 +433,7 @@ export default function ModalCiudadaniaDigital({
               <p style={{ margin: "12px 0 4px", fontWeight: 600 }}>
                 Validando autorización con Ciudadanía Digital...
               </p>
-              <p style={{ margin: 0, fontSize: "0.85rem", color: "#64748b" }}>
+              <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--color-text-secondary)" }}>
                 Redirigiendo de vuelta al SIGC
               </p>
             </div>
@@ -448,7 +448,7 @@ const styles = {
   overlay: {
     position: "fixed",
     inset: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: "var(--color-overlay)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -458,10 +458,10 @@ const styles = {
   ventana: {
     width: "100%",
     maxWidth: "460px",
-    backgroundColor: "#ffffff",
+    backgroundColor: "var(--color-surface)",
     borderRadius: "12px",
     overflow: "hidden",
-    boxShadow: "0 20px 40px rgba(0, 0, 0, 0.25)",
+    boxShadow: "none",
     fontFamily: "system-ui, -apple-system, sans-serif",
   },
   barraNavegador: {
@@ -469,19 +469,19 @@ const styles = {
     alignItems: "center",
     gap: "10px",
     padding: "10px 14px",
-    backgroundColor: "#f1f5f9",
-    borderBottom: "1px solid #e2e8f0",
+    backgroundColor: "var(--color-canvas)",
+    borderBottom: "1px solid var(--color-border)",
   },
   puntos: { display: "flex", gap: "6px" },
   punto: { width: "10px", height: "10px", borderRadius: "50%" },
   urlBar: {
     flex: 1,
     fontSize: "0.75rem",
-    color: "#334155",
-    backgroundColor: "#ffffff",
+    color: "var(--color-text-secondary)",
+    backgroundColor: "var(--color-surface)",
     padding: "5px 10px",
     borderRadius: "6px",
-    border: "1px solid #cbd5e1",
+    border: "1px solid var(--color-border-input)",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -490,11 +490,11 @@ const styles = {
     border: "none",
     background: "transparent",
     fontSize: "1rem",
-    color: "#64748b",
+    color: "var(--color-text-secondary)",
   },
   header: {
-    backgroundColor: "#0f3d7a",
-    color: "#ffffff",
+    backgroundColor: "var(--color-brand-primary)",
+    color: "var(--color-text-on-dark)",
     padding: "20px 24px",
   },
   badge: {
@@ -502,7 +502,7 @@ const styles = {
     fontSize: "0.7rem",
     textTransform: "uppercase",
     letterSpacing: "0.05em",
-    backgroundColor: "rgba(255,255,255,0.16)",
+    backgroundColor: "var(--color-brand-hover)",
     padding: "3px 8px",
     borderRadius: "999px",
     marginBottom: "8px",
@@ -511,20 +511,20 @@ const styles = {
   subtitulo: { margin: "4px 0 0", fontSize: "0.85rem", opacity: 0.9 },
   cuerpo: { padding: "22px 24px" },
   formulario: { display: "flex", flexDirection: "column", gap: "14px" },
-  textoInfo: { margin: 0, fontSize: "0.9rem", color: "#334155" },
+  textoInfo: { margin: 0, fontSize: "0.9rem", color: "var(--color-text-secondary)" },
   filaDoble: { display: "flex", gap: "10px" },
   label: {
     display: "block",
     fontSize: "0.82rem",
     fontWeight: 600,
-    color: "#1e293b",
+    color: "var(--color-text)",
     marginBottom: "4px",
   },
   input: {
     width: "100%",
     padding: "9px 11px",
     borderRadius: "8px",
-    border: "1px solid #cbd5e1",
+    border: "1px solid var(--color-border-input)",
     fontSize: "0.92rem",
     boxSizing: "border-box",
   },
@@ -538,32 +538,32 @@ const styles = {
     right: "8px",
     border: "none",
     background: "transparent",
-    color: "#0f3d7a",
+    color: "var(--color-brand-primary)",
     fontSize: "0.78rem",
     fontWeight: 600,
     cursor: "pointer",
     padding: "4px 6px",
   },
   cajaCliente: {
-    backgroundColor: "#f8fafc",
-    border: "1px solid #e2e8f0",
+    backgroundColor: "var(--color-canvas)",
+    border: "1px solid var(--color-border)",
     borderRadius: "8px",
     padding: "12px",
     fontSize: "0.9rem",
-    color: "#1e293b",
+    color: "var(--color-text)",
   },
   listaPermisos: {
     margin: 0,
     paddingLeft: "18px",
     fontSize: "0.86rem",
-    color: "#334155",
+    color: "var(--color-text-secondary)",
     display: "flex",
     flexDirection: "column",
     gap: "8px",
   },
   cajaOtp: {
-    backgroundColor: "#eff6ff",
-    border: "1px solid #bfdbfe",
+    backgroundColor: "var(--color-info-bg)",
+    border: "1px solid var(--color-info)",
     borderRadius: "8px",
     padding: "12px",
     display: "flex",
@@ -573,24 +573,24 @@ const styles = {
   textoOtp: {
     margin: 0,
     fontSize: "0.83rem",
-    color: "#1e3a8a",
+    color: "var(--color-info)",
   },
   inputOtp: {
     width: "100%",
     padding: "10px 12px",
     borderRadius: "8px",
-    border: "1px solid #93c5fd",
+    border: "1px solid var(--color-info)",
     fontSize: "1.1rem",
     fontWeight: 700,
     letterSpacing: "0.25em",
     textAlign: "center",
     boxSizing: "border-box",
-    backgroundColor: "#ffffff",
+    backgroundColor: "var(--color-surface)",
   },
   notaLegal: {
     margin: 0,
     fontSize: "0.78rem",
-    color: "#64748b",
+    color: "var(--color-text-secondary)",
   },
   acciones: {
     display: "flex",
@@ -599,8 +599,8 @@ const styles = {
     marginTop: "6px",
   },
   btnPrimario: {
-    backgroundColor: "#0f3d7a",
-    color: "#ffffff",
+    backgroundColor: "var(--color-brand-primary)",
+    color: "var(--color-text-on-dark)",
     border: "none",
     padding: "10px 16px",
     borderRadius: "8px",
@@ -608,18 +608,18 @@ const styles = {
     cursor: "pointer",
   },
   btnSecundario: {
-    backgroundColor: "#e2e8f0",
-    color: "#1e293b",
-    border: "none",
+    backgroundColor: "var(--color-surface)",
+    color: "var(--color-text-secondary)",
+    border: "1px solid var(--color-border-input)",
     padding: "10px 16px",
     borderRadius: "8px",
     fontWeight: 600,
     cursor: "pointer",
   },
   alertaError: {
-    backgroundColor: "#fef2f2",
-    color: "#b91c1c",
-    border: "1px solid #fecaca",
+    backgroundColor: "var(--color-error-bg)",
+    color: "var(--color-error)",
+    border: "1px solid var(--color-error)",
     borderRadius: "8px",
     padding: "10px 12px",
     fontSize: "0.85rem",
@@ -628,13 +628,13 @@ const styles = {
   estadoCargando: {
     textAlign: "center",
     padding: "24px 0",
-    color: "#1e293b",
+    color: "var(--color-text)",
   },
   spinner: {
     width: "34px",
     height: "34px",
-    border: "4px solid #e2e8f0",
-    borderTopColor: "#0f3d7a",
+    border: "4px solid var(--color-border)",
+    borderTopColor: "var(--color-brand-primary)",
     borderRadius: "50%",
     margin: "0 auto",
   },

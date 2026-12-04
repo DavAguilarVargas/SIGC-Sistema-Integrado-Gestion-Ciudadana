@@ -571,7 +571,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         borderColor: estaActiva
                           ? "var(--sigc-green)"
                           : "var(--sigc-border)",
-                        background: estaActiva ? "#fbfcfa" : "#ffffff",
+                        background: estaActiva ? "var(--color-canvas)" : "var(--color-surface)",
                       }}
                     >
                       <div className="tramite-card__top">
@@ -699,8 +699,8 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         style={{
                           marginTop: 0,
                           marginBottom: "14px",
-                          background: "#eef7f1",
-                          borderColor: "#2d6a4f",
+                          background: "var(--color-success-bg)",
+                          borderColor: "var(--color-success)",
                         }}
                       >
                         <span>{mensajeAccion}</span>
@@ -766,8 +766,8 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         style={{
                           marginTop: 0,
                           marginBottom: "16px",
-                          background: "#eef7f1",
-                          borderColor: "#2d6a4f",
+                          background: "var(--color-success-bg)",
+                          borderColor: "var(--color-success)",
                         }}
                       >
                         <div>
@@ -793,8 +793,8 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                       <div
                         className="detail-section"
                         style={{
-                          background: "#f8fafc",
-                          border: "1px solid #cbd5e1",
+                          background: "var(--color-canvas)",
+                          border: "1px solid var(--color-border-input)",
                           borderRadius: "8px",
                           padding: "14px",
                           marginBottom: "16px",
@@ -854,7 +854,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                               <p
                                 style={{
                                   margin: "8px 0 0",
-                                  color: "#1b4332",
+                                  color: "var(--color-success)",
                                   fontWeight: 600,
                                 }}
                               >
@@ -960,8 +960,8 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                         onSubmit={handleSubsanar}
                         className="detail-section"
                         style={{
-                          background: "#fffbeb",
-                          border: "1px solid #fcd34d",
+                          background: "var(--color-warning-bg)",
+                          border: "1px solid var(--color-accent)",
                           borderRadius: "8px",
                           padding: "14px",
                           marginBottom: "16px",
@@ -1019,7 +1019,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                           <form
                             onSubmit={handleCancelar}
                             style={{
-                              border: "1px solid #e2e8f0",
+                              border: "1px solid var(--color-border)",
                               borderRadius: "8px",
                               padding: "12px",
                             }}

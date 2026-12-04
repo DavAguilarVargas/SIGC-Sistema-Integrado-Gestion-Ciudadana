@@ -1,10 +1,10 @@
 
 .panel-ciudadano {
-  --citizen-ink: #192f3b;
-  --citizen-green: #52786e;
-  --citizen-green-dark: #365e54;
-  --citizen-paper: #f5f6f3;
-  --citizen-border: #e3e9e5;
+  --citizen-ink: var(--color-text);
+  --citizen-green: var(--color-brand-primary);
+  --citizen-green-dark: var(--color-brand-hover);
+  --citizen-paper: var(--color-canvas);
+  --citizen-border: var(--color-border);
   display: flex;
   min-height: 100vh;
   background: var(--citizen-paper);
@@ -18,7 +18,7 @@
   display: flex;
   flex-direction: column;
   padding: 25px 17px;
-  background: #fff;
+  background: var(--color-surface);
   border-right: 1px solid var(--citizen-border);
 }
 
@@ -54,7 +54,7 @@
 
 .ciudadano-brand span {
   margin-top: 3px;
-  color: #81908a;
+  color: var(--color-text-tertiary);
   font-size: 12px;
 }
 
@@ -66,7 +66,7 @@
 
 .ciudadano-nav-label {
   padding: 9px 11px;
-  color: #96a29c;
+  color: var(--color-text-tertiary);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.2px;
@@ -85,7 +85,7 @@
   padding: 12px;
   border: 0;
   border-radius: 9px;
-  color: #65766f;
+  color: var(--color-text-secondary);
   background: transparent;
   text-align: left;
   font: inherit;
@@ -104,12 +104,12 @@
 .ciudadano-nav button:hover,
 .ciudadano-logout:hover {
   color: var(--citizen-green-dark);
-  background: #f1f5f1;
+  background: var(--color-canvas);
 }
 
 .ciudadano-nav button.activo {
   color: var(--citizen-green-dark);
-  background: #e9f0eb;
+  background: var(--color-brand-soft);
   font-weight: 700;
 }
 
@@ -134,7 +134,7 @@
   flex-shrink: 0;
   border-radius: 50%;
   color: var(--citizen-green-dark);
-  background: #e5eee8;
+  background: var(--color-brand-soft);
   font-size: 12px;
   font-weight: 800;
 }
@@ -153,12 +153,12 @@
 
 .ciudadano-user-info span {
   margin-top: 3px;
-  color: #89968f;
+  color: var(--color-text-tertiary);
   font-size: 11px;
 }
 
 .ciudadano-logout {
-  color: #9b5555;
+  color: var(--color-text-secondary);
 }
 
 .ciudadano-main {
@@ -173,11 +173,11 @@
   justify-content: space-between;
   padding: 12px 5%;
   border-bottom: 1px solid var(--citizen-border);
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .ciudadano-breadcrumb {
-  color: #89968f;
+  color: var(--color-text-tertiary);
   font-size: 12px;
 }
 
@@ -203,18 +203,18 @@
   padding: 32px;
   border-radius: 16px;
   color: white;
-  background: linear-gradient(115deg, #294d45, #52786e);
+  background: var(--color-brand-dark);
 }
 
 .ciudadano-eyebrow {
-  color: #829d91;
+  color: var(--color-text-tertiary);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.5px;
 }
 
 .ciudadano-welcome .ciudadano-eyebrow {
-  color: #d0e0d6;
+  color: var(--color-text-on-dark-secondary);
 }
 
 .ciudadano-welcome h1,
@@ -227,7 +227,7 @@
 .ciudadano-welcome p {
   max-width: 520px;
   margin: 0;
-  color: #e1ece5;
+  color: var(--color-text-on-dark-secondary);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -269,7 +269,7 @@
 
 .ciudadano-secondary-button {
   color: var(--citizen-green-dark);
-  background: #e9f0eb;
+  background: var(--color-surface);
 }
 
 .ciudadano-stats {
@@ -297,23 +297,23 @@
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  color: #52786e;
-  background: #e9f0eb;
+  color: var(--color-brand-primary);
+  background: var(--color-brand-soft);
   font-size: 20px;
 }
 
 .ciudadano-stat-icon.pendiente {
-  color: #98723d;
-  background: #f7f0e3;
+  color: var(--color-accent-strong);
+  background: var(--color-accent-soft);
 }
 
 .ciudadano-stat-icon.completado {
-  color: #4f8061;
-  background: #e7f2e9;
+  color: var(--color-brand-primary);
+  background: var(--color-brand-soft);
 }
 
 .ciudadano-stat-card > span {
-  color: #81908a;
+  color: var(--color-text-tertiary);
   font-size: 11px;
 }
 
@@ -338,7 +338,7 @@
 .ciudadano-section-heading p,
 .ciudadano-page-heading p {
   margin: 0;
-  color: #89968f;
+  color: var(--color-text-tertiary);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -370,13 +370,13 @@
 .ciudadano-table th,
 .ciudadano-table td {
   padding: 15px 18px;
-  border-bottom: 1px solid #edf0ed;
+  border-bottom: 1px solid var(--color-border);
   font-size: 12px;
 }
 
 .ciudadano-table th {
-  color: #89968f;
-  background: #fafbf9;
+  color: var(--color-text-tertiary);
+  background: var(--color-canvas);
   font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
@@ -384,7 +384,7 @@
 }
 
 .ciudadano-table td {
-  color: #52645c;
+  color: var(--color-text-secondary);
 }
 
 .ciudadano-table tr:last-child td {
@@ -395,8 +395,8 @@
   display: inline-block;
   padding: 5px 9px;
   border-radius: 20px;
-  color: #80683c;
-  background: #f8f1e4;
+  color: var(--color-accent-strong);
+  background: var(--color-accent-soft);
   font-size: 10px;
   font-weight: 700;
 }
@@ -409,9 +409,9 @@
   justify-content: center;
   margin-top: 15px;
   padding: 30px;
-  border: 1px dashed #d5dfd8;
+  border: 1px dashed var(--color-border-input);
   border-radius: 12px;
-  background: #fff;
+  background: var(--color-surface);
   text-align: center;
 }
 
@@ -423,7 +423,7 @@
   margin-bottom: 12px;
   border-radius: 50%;
   color: var(--citizen-green);
-  background: #e9f0eb;
+  background: var(--color-brand-soft);
   font-size: 25px;
 }
 
@@ -435,7 +435,7 @@
 .ciudadano-empty p {
   max-width: 390px;
   margin: 0 0 17px;
-  color: #89968f;
+  color: var(--color-text-tertiary);
   font-size: 12px;
   line-height: 1.7;
 }
@@ -463,7 +463,7 @@
 
 .ciudadano-quick-card:hover {
   transform: translateY(-2px);
-  border-color: #9ab5a5;
+  border-color: var(--color-border-input);
 }
 
 .quick-icon {
@@ -478,7 +478,7 @@
 }
 
 .ciudadano-quick-card > span:last-child {
-  color: #89968f;
+  color: var(--color-text-tertiary);
   font-size: 11px;
   line-height: 1.6;
 }

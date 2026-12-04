@@ -8,8 +8,8 @@
     Arial,
     sans-serif;
 
-  color: #25383f;
-  background: #ffffff;
+  color: var(--color-text);
+  background: var(--color-canvas);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -51,8 +51,8 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid rgba(85, 131, 111, 0.48);
-  outline-offset: 3px;
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 button {
@@ -64,6 +64,6 @@ a {
 }
 
 ::selection {
-  color: #ffffff;
-  background: #52786e;
+  color: var(--color-text-on-dark);
+  background: var(--color-brand-primary);
 }
