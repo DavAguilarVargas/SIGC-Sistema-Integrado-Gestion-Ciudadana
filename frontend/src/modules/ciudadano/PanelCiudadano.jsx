@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import "./PanelCiudadano.css";
 import NotificacionesCiudadano from "./NotificacionesCiudadano";
+import SeguimientoPage from "./SeguimientoPage";
 import { useNotificaciones } from "./useNotificaciones";
 
 function obtenerIniciales(nombre = "") {
@@ -17,12 +18,12 @@ function PanelCiudadano({
   solicitudes = [],
   onNewTramite,
   onOpenCatalogo,
-  onOpenSeguimiento,
   onContinueTramite,
   onLogout,
+  seccionInicial = "inicio",
+  codigoSeguimientoInicial = "",
 }) {
-  const [seccion, setSeccion] = useState("inicio");
-  const [codigoSeguimiento, setCodigoSeguimiento] = useState("");
+  const [seccion, setSeccion] = useState(seccionInicial);
   const avisos = useNotificaciones();
 
   const nombre = usuario?.nombre_usuario || "Ciudadano";
@@ -40,20 +41,6 @@ function PanelCiudadano({
   );
 
   const solicitudesRecientes = solicitudes.slice(0, 5);
-
-  function abrirSeguimiento() {
-    onOpenSeguimiento?.();
-  }
-
-  function buscarSeguimiento(event) {
-    event.preventDefault();
-
-    const codigo = codigoSeguimiento.trim();
-
-    if (!codigo) return;
-
-    setSeccion("seguimiento");
-  }
 
   return (
     <div className="panel-ciudadano">
@@ -83,14 +70,6 @@ function PanelCiudadano({
           >
             <span>▤</span>
             Mis solicitudes
-          </button>
-
-          <button
-            className={seccion === "seguimiento" ? "activo" : ""}
-            onClick={abrirSeguimiento}
-          >
-            <span>⌕</span>
-            Seguimiento
           </button>
 
           <button
@@ -139,9 +118,7 @@ function PanelCiudadano({
                 ? "Inicio"
                 : seccion === "solicitudes"
                   ? "Mis solicitudes"
-                  : seccion === "notificaciones"
-                    ? "Notificaciones"
-                    : "Seguimiento"}
+                  : "Notificaciones"}
             </span>
           </div>
 
@@ -277,11 +254,11 @@ function PanelCiudadano({
 
               <button
                 className="ciudadano-quick-card"
-                onClick={abrirSeguimiento}
+                onClick={() => setSeccion("notificaciones")}
               >
-                <span className="quick-icon">⌕</span>
-                <strong>Seguimiento</strong>
-                <span>Consulta el avance de un trámite.</span>
+                <span className="quick-icon">✉</span>
+                <strong>Notificaciones</strong>
+                <span>Revisa los avisos sobre tus trámites.</span>
               </button>
 
               <button
@@ -298,94 +275,11 @@ function PanelCiudadano({
 
         {seccion === "solicitudes" && (
           <section className="ciudadano-content">
-            <div className="ciudadano-page-heading">
-              <span className="ciudadano-eyebrow">GESTIÓN PERSONAL</span>
-              <h1>Mis solicitudes</h1>
-              <p>Todos los trámites que has registrado en el sistema.</p>
-            </div>
-
-            {solicitudes.length > 0 ? (
-              <div className="ciudadano-table-wrapper">
-                <table className="ciudadano-table">
-                  <thead>
-                    <tr>
-                      <th>Trámite</th>
-                      <th>Código</th>
-                      <th>Fecha</th>
-                      <th>Estado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {solicitudes.map((solicitud) => (
-                      <tr key={solicitud.id_solicitud}>
-                        <td>{solicitud.nombre_tramite || "Trámite"}</td>
-                        <td>{solicitud.codigo || "Pendiente"}</td>
-                        <td>{solicitud.fecha || "No disponible"}</td>
-                        <td>
-                          <span className="ciudadano-status">
-                            {solicitud.estado || "Sin estado"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="ciudadano-empty">
-                <div className="ciudadano-empty-icon">▤</div>
-                <h3>No hay solicitudes para mostrar</h3>
-                <p>
-                  Tus solicitudes aparecerán aquí cuando registres un trámite.
-                </p>
-                <button
-                  className="ciudadano-primary-button"
-                  onClick={onNewTramite}
-                >
-                  Iniciar nuevo trámite
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-
-        {seccion === "seguimiento" && (
-          <section className="ciudadano-content">
-            <div className="ciudadano-page-heading">
-              <span className="ciudadano-eyebrow">CONSULTA DE ESTADO</span>
-              <h1>Seguimiento de trámites</h1>
-              <p>
-                Introduce el código de tu solicitud para consultar su avance.
-              </p>
-            </div>
-
-            <form
-              className="ciudadano-tracking-form"
-              onSubmit={buscarSeguimiento}
-            >
-              <label htmlFor="codigo-seguimiento">Código de seguimiento</label>
-              <div className="ciudadano-tracking-input">
-                <input
-                  id="codigo-seguimiento"
-                  type="text"
-                  placeholder="Ej. SIGC-2026-0001"
-                  value={codigoSeguimiento}
-                  onChange={(event) => setCodigoSeguimiento(event.target.value)}
-                />
-                <button type="submit" className="ciudadano-primary-button">
-                  Consultar
-                </button>
-              </div>
-            </form>
-
-            <div className="ciudadano-empty ciudadano-tracking-empty">
-              <div className="ciudadano-empty-icon">⌕</div>
-              <h3>Seguimiento disponible próximamente</h3>
-              <p>
-                La consulta se conectará al servicio de seguimiento cuando
-                integremos los endpoints del backend.
-              </p>
-            </div>
+            <SeguimientoPage
+              embebido
+              codigoInicial={codigoSeguimientoInicial}
+              onBack={onOpenCatalogo}
+            />
           </section>
         )}
 

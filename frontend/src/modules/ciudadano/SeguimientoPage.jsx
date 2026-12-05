@@ -10,6 +10,7 @@ import {
   subirDocumentoSolicitud,
 } from "./ciudadano.api";
 import "../../App.css";
+import "./SeguimientoEmbebido.css";
 
 const ETIQUETAS_ESTADO_SOLICITUD = {
   REGISTRADA: "Registrada",
@@ -112,7 +113,7 @@ function describirCola(sol) {
   return null;
 }
 
-function SeguimientoPage({ onBack, codigoInicial = "" }) {
+function SeguimientoPage({ onBack, codigoInicial = "", embebido = false }) {
   const [solicitudes, setSolicitudes] = useState([]);
   const [cargandoLista, setCargandoLista] = useState(true);
   const [errorLista, setErrorLista] = useState("");
@@ -433,11 +434,19 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
     }
   }
 
+  // Dentro del panel ciudadano (embebido) la página no trae su propio
+  // armazón: hereda sidebar, barra superior y márgenes de PanelCiudadano.
+  const Contenedor = embebido ? "div" : "main";
+
   return (
-    <div className="app-shell">
-      <main className="main-content">
-        <div className="catalog-container" style={{ paddingTop: "24px" }}>
+    <div className={embebido ? "ciudadano-seguimiento" : "app-shell"}>
+      <Contenedor className={embebido ? undefined : "main-content"}>
+        <div
+          className={embebido ? "ciudadano-seguimiento__body" : "catalog-container"}
+          style={embebido ? undefined : { paddingTop: "24px" }}
+        >
           <div
+            className={embebido ? "ciudadano-seguimiento__head" : undefined}
             style={{
               display: "flex",
               justifyContent: "space-between",
@@ -460,7 +469,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
               >
                 Actualizar
               </button>
-              {onBack && (
+              {onBack && !embebido && (
                 <button
                   type="button"
                   className="secondary-button"
@@ -544,6 +553,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
             </div>
           ) : (
             <div
+              className="seguimiento-grid"
               style={{
                 display: "grid",
                 gridTemplateColumns: "minmax(280px, 1fr) minmax(340px, 1.4fr)",
@@ -633,7 +643,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
                 })}
               </section>
 
-              <section className="tramite-card" style={{ minHeight: "320px" }}>
+              <section className="tramite-card seguimiento-detalle" style={{ minHeight: "320px" }}>
                 {cargandoDetalle ? (
                   <div className="loading-state" role="status">
                     <span className="loading-spinner" />
@@ -1123,7 +1133,7 @@ function SeguimientoPage({ onBack, codigoInicial = "" }) {
             </div>
           )}
         </div>
-      </main>
+      </Contenedor>
     </div>
   );
 }

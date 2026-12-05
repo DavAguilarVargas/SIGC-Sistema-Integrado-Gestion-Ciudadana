@@ -6,7 +6,6 @@ import LoginPage from "./modules/acceso/LoginPage";
 import ContextSelector from "./modules/acceso/ContextSelector";
 import InstitutionalLayout from "./layouts/InstitutionalLayout";
 import NuevaSolicitud from "./modules/ciudadano/NuevaSolicitud";
-import SeguimientoPage from "./modules/ciudadano/SeguimientoPage";
 import PanelCiudadano from "./modules/ciudadano/PanelCiudadano";
 import { listarSolicitudes } from "./modules/ciudadano/ciudadano.api";
 
@@ -94,6 +93,9 @@ function App() {
   const [codigoSeguimientoInicial, setCodigoSeguimientoInicial] =
     useState("");
 
+  // Sección del panel ciudadano con la que se abre (inicio, solicitudes...).
+  const [seccionCiudadano, setSeccionCiudadano] = useState("inicio");
+
   // Aplicar los datos devueltos por el backend.
   const aplicarDatosSesion = useCallback((datos) => {
     if (!datos?.usuario) {
@@ -125,6 +127,7 @@ function App() {
     if (esContextoInstitucional(contexto)) {
       setVista("institucional");
     } else if (esContextoCiudadano(contexto)) {
+      setSeccionCiudadano("inicio");
       setVista("ciudadano");
     } else {
       setVista("contextos");
@@ -401,6 +404,12 @@ function App() {
     setVista("login");
   }
 
+  // Volver al panel ciudadano, opcionalmente en una sección concreta.
+  function abrirPanelCiudadano(seccion = "inicio") {
+    setSeccionCiudadano(seccion);
+    setVista("ciudadano");
+  }
+
   // Abrir el catálogo desde el panel ciudadano.
   function abrirCatalogoCiudadano() {
     setVista("catalogo");
@@ -510,9 +519,10 @@ function App() {
         solicitudes={solicitudes}
         onNewTramite={abrirCatalogoCiudadano}
         onOpenCatalogo={abrirCatalogoCiudadano}
-        onOpenSeguimiento={() => setVista("seguimiento")}
         onContinueTramite={continuarTramitePendiente}
         onLogout={salir}
+        seccionInicial={seccionCiudadano}
+        codigoSeguimientoInicial={codigoSeguimientoInicial}
       />
     );
   }
@@ -540,22 +550,10 @@ function App() {
           if (codigo) {
             setCodigoSeguimientoInicial(codigo);
           }
+          // Al volver al panel, mostrar la solicitud recién creada.
+          setSeccionCiudadano("solicitudes");
           cargarSolicitudes();
         }}
-      />
-    );
-  }
-
-  // Seguimiento.
-  if (
-    vista === "seguimiento" &&
-    usuario &&
-    esContextoCiudadano(contextoActivo)
-  ) {
-    return (
-      <SeguimientoPage
-        codigoInicial={codigoSeguimientoInicial}
-        onBack={() => setVista("ciudadano")}
       />
     );
   }
@@ -568,7 +566,7 @@ function App() {
       onStartTramite={iniciarTramite}
       onOpenSeguimiento={() => {
         if (esContextoCiudadano(contextoActivo)) {
-          setVista("seguimiento");
+          abrirPanelCiudadano("solicitudes");
         } else {
           setDestinoAcceso("ciudadano");
           setVista("login");

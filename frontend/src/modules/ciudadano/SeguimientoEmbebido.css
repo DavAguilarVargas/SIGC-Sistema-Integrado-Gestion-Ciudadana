@@ -1,0 +1,186 @@
+/* ==========================================================================
+   Seguimiento embebido en el panel ciudadano
+   Todo está acotado a .ciudadano-seguimiento, así que la versión suelta de
+   SeguimientoPage (fuera del panel) no cambia. Solo se usan tokens de
+   styles/tokens.css, con las mismas medidas que PanelCiudadano.css.
+   ========================================================================== */
+
+.ciudadano-seguimiento {
+  color: var(--color-text);
+  font-family: inherit;
+}
+
+.ciudadano-seguimiento__body {
+  min-width: 0;
+}
+
+/* Encabezado: igual que .ciudadano-page-heading */
+.ciudadano-seguimiento__head {
+  margin-bottom: 27px !important;
+}
+
+.ciudadano-seguimiento .section-eyebrow {
+  display: block;
+  color: var(--color-text-tertiary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.ciudadano-seguimiento__head h1 {
+  margin: 10px 0 !important;
+  color: var(--color-text);
+  font-size: clamp(25px, 3vw, 34px);
+  letter-spacing: -0.8px;
+}
+
+/* Botones: igual que .ciudadano-primary-button / .ciudadano-secondary-button */
+.ciudadano-seguimiento .primary-button,
+.ciudadano-seguimiento .secondary-button {
+  display: inline-flex;
+  min-height: 43px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 0;
+  padding: 0 17px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-on-dark);
+  background: var(--color-brand-hover);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.ciudadano-seguimiento .secondary-button {
+  border: 1px solid var(--color-border-input);
+  color: var(--color-brand-hover);
+  background: var(--color-surface);
+}
+
+.ciudadano-seguimiento .primary-button:hover,
+.ciudadano-seguimiento .secondary-button:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
+.ciudadano-seguimiento .primary-button:disabled,
+.ciudadano-seguimiento .secondary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Buscador y filtros: igual que .ciudadano-tracking-input */
+.ciudadano-seguimiento form input,
+.ciudadano-seguimiento form select,
+.ciudadano-seguimiento .seguimiento-detalle input,
+.ciudadano-seguimiento .seguimiento-detalle select,
+.ciudadano-seguimiento .seguimiento-detalle textarea {
+  min-height: 43px;
+  padding: 0 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.ciudadano-seguimiento .seguimiento-detalle textarea {
+  padding: 11px 13px;
+}
+
+.ciudadano-seguimiento form input:focus,
+.ciudadano-seguimiento form select:focus,
+.ciudadano-seguimiento .seguimiento-detalle input:focus,
+.ciudadano-seguimiento .seguimiento-detalle select:focus,
+.ciudadano-seguimiento .seguimiento-detalle textarea:focus {
+  border-color: var(--color-brand-primary);
+}
+
+/* Tarjetas de solicitud y detalle: mismo borde y radio que las tablas del panel */
+.ciudadano-seguimiento .tramite-card {
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.ciudadano-seguimiento .tramite-card:hover {
+  transform: none;
+  border-color: var(--color-border-input);
+}
+
+.ciudadano-seguimiento .tramite-card h3 {
+  margin: 10px 0 4px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+/* Estados: igual que .ciudadano-status */
+.ciudadano-seguimiento .demo-badge {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 20px;
+  color: var(--color-accent-strong);
+  background: var(--color-accent-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* Vacíos: igual que .ciudadano-empty */
+.ciudadano-seguimiento__body > .empty-state {
+  min-height: 230px;
+  margin-top: 15px;
+  padding: 30px;
+  border: 1px dashed var(--color-border-input);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.ciudadano-seguimiento .empty-state h3 {
+  margin: 0 0 7px;
+  color: var(--color-text);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.ciudadano-seguimiento .empty-state > p {
+  margin: 0 0 17px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.ciudadano-seguimiento .empty-state__eyebrow {
+  color: var(--color-text-tertiary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+/* El vacío dentro del detalle ya está dentro de una tarjeta: sin doble borde */
+.ciudadano-seguimiento .seguimiento-detalle .empty-state {
+  min-height: 240px;
+  margin: 0;
+  padding: 20px;
+  border: 0;
+  background: transparent;
+}
+
+/* Avisos */
+.ciudadano-seguimiento .inline-notice {
+  border-radius: var(--radius-sm);
+}
+
+/* Responsive: el panel ya ocupa la mitad del ancho con su sidebar */
+@media (max-width: 1100px) {
+  .ciudadano-seguimiento .seguimiento-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
